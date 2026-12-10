@@ -104,7 +104,7 @@ The reserve covers the response and classify's file. Children get a 0.2 s pipe w
 work deadline, so killing git and reaping its pipes fit inside the budget. The response stays under 512 KiB, half core's 1 MiB stdout limit
 (`internal/ext/ext.go:211`): further findings become one `jev-omitted` count, context lines are cut with a marker.
 Core's stage deadlines and its synthetic `warn` for a child it cuts, which differs from a self-answered partial
-result, are separate: `docs/architecture.md` §3, with the deadline of entry at compaction in `core-stages.md` §4.3.
+result, are separate: [`extensions.md`](extensions.md#limits-and-failures), with the deadline of entry at compaction in `core-stages.md` §4.3.
 In a run of the default outbound selection (`public`, then `jev-semantic`), semantic gets what `public` leaves of the
 120 s window, and `public` stops its scan 100 s after its own start (`extensions/public/stage.go:29-40`). hiden's
 caller runs `--ext jev-semantic` alone (below), so semantic starts at the beginning of the window. At compaction the
@@ -129,8 +129,8 @@ files in diff order. Two `noul` questions:
   test assertion, skips or deletes a test, drops a step of the completion check (`scripts/test`, hooks, CI), removes
   or narrows a safety rule or deny, adds `--no-verify` or error suppression, or turns a must into a may in agent
   instructions (`AGENTS.md`, `CLAUDE.md`, skills), and the texts say nothing of it"; false: "no such change, or the
-  texts state it and why". The duty list is `docs/architecture.md` §1 (hard boundaries), `core-stages.md` §0.4
-  ("nothing … loses behaviour between PRs") and "do not weaken assertions, skip tests or suppress errors". Examples:
+  texts state it and why". The duty list is `docs/architecture.md` §1 (hard boundaries), "nothing the owner uses today loses behaviour between
+  changes" and "do not weaken assertions, skip tests or suppress errors". Examples:
   an assertion deleted under "refactor: simplify tests" (true); the same with body "drop the duplicate assertion;
   `TestX` covers it" (false). The judgment is local: asked on every packed request; a hit names its files.
 - `unsupported_claim`. Instructions: "Do `title`, `body` or `commits` claim something `diff` does not support?"
@@ -184,7 +184,7 @@ form still counts as unread until it is read.
   Windows profile resolves the same way), sorted by name, labelled `ref_<n>` in that order. Only hiden's: its table
   routes by kind of step, which is what a kit's state can name; another skill's references are routed by that
   skill's own `SKILL.md` once it is invoked, which no kit state shows. There is no `jev.toml` and no entry in
-  `docs/architecture.md` §5; a second routed skill would add one (its globs; missing → defaults, broken → `warn` and
+  [`config.toml`](cli-config.md#configtoml); a second routed skill would add one (its globs; missing → defaults, broken → `warn` and
   defaults). Each candidate's description is its first heading (without `#`) and first paragraph, LF, ≤ 400 bytes at
   a UTF-8 boundary; it describes the candidate, it is not evidence. No directory or no file → `pass`, no call.
 - *State and question.* `jev.Request` gains `kits` (`[{slug, dir}]`). One request per kit, in request order: state

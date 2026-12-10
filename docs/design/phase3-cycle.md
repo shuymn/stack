@@ -6,7 +6,7 @@ with `stack run cycle` and two minimal extensions in this repository, `stack-obs
 `.claude/kaizen-managed`. It also moves the last callers of `attention-budget.py status` and
 `public-check --host-toml` that Phase 2 left in place (`docs/design/phase2-core.md` §7).
 
-Extensions talk to core only through `docs/architecture.md` §3 "Extension Protocol" and the documented CLI. Legacy
+Extensions talk to core only through the [extension protocol](extensions.md) and the documented CLI. Legacy
 sources are cited as `dotfiles:<path>:<line>` at `shuymn/dotfiles` main as of this design (paths under
 `scripts/kaizen/` are cited by file name alone); `K` is the legacy state directory `~/.claude/kaizen`.
 
@@ -166,7 +166,7 @@ dependency. §4.1 compares the alternatives.
 
 Both read the protocol request from stdin (ignoring `range` and `prompt`), write one response to stdout, write
 progress to stderr (core prefixes it), and treat any internal error as `warn` with a finding. When core kills an
-extension at the stage deadline, core itself answers a synthetic `warn` for it (`docs/architecture.md` §3 Limits);
+extension at the stage deadline, core itself answers a synthetic `warn` for it ([extensions.md](extensions.md#limits-and-failures));
 the extensions' own deadlines (§3.9) exist so that this does not happen.
 
 **Child processes.** Every tool an extension starts gets a timeout from the extension's deadline. On macOS and Linux
@@ -184,12 +184,7 @@ Finding shape for both: `{"kind": "<slug>", "where": "<file:line | URL | path>",
 
 ### 3.2 Core addition: `stack --version --json`
 
-Prints `{"version":"<version>","gh_model":"<ghargs.GhVersion>"}` and exits 0; `stack --version` is unchanged.
-`stack-observe` needs the `gh` release the guard's argument model was written against (§3.3 gh version) and must not
-import `internal/ghargs`. A `stack` built before this change ignores the trailing `--json`, prints its plain version
-and exits 0 (`internal/cli/cli.go:191-194`); observe treats output that is not this JSON object as `unknown`. This
-is an additive CLI change (`docs/architecture.md` §3 gains it in the same PR) and the only core change of
-Phase 3.
+Moved to [cli-config.md#version-json](cli-config.md#version-json).
 
 ### 3.3 `stack-observe`
 
@@ -266,8 +261,8 @@ owner to read, not proof of a regression. Replay findings are never public evide
 **gh version** (owner-approved addition). `gh --version` first line `gh version X.Y.Z …` → `vX.Y.Z`;
 `stack --version --json` → `gh_model`. When they differ, finding `gh-version` with both versions and the advice to
 check `internal/ghargs` against the installed `gh` (a flag the table lacks makes the guard scan the rest of a call
-as literal text, `phase2-core.md` §4.3). `gh` missing, or a `stack` whose `--version --json` output is not the §3.2
-object, is finding `gh-version` with `unknown`.
+as literal text, `phase2-core.md` §4.3). `gh` missing, or a `stack` whose `--version --json` output is not the
+[version object](cli-config.md#version-json), is finding `gh-version` with `unknown`.
 
 **Response.** `status`: `warn` when any source is `fail`/`timeout` or any `gh-auth`, `replay-change` or
 `gh-version` finding exists; else `pass`. `context`: ≤ 4,000 chars, English: window, per-source status and counts,
@@ -537,7 +532,8 @@ reason, patch, check_hits, codex_high, codex_runs`; `repo` is `<owner>/<name>`, 
 | `~/.local/state/stack/improve/work/<W>/` | `stack-improve` | — | removed at the end of the run; a leftover of an abnormal end is reported, never removed by a run (§3.4 step 8) |
 | `~/.config/stack/improve.toml` | owner | `stack-improve` | owner-managed opt-in |
 
-`phase2-core.md` §2.1 reserves the improve stamp path and the `cycle/` directory, where `stack` writes nothing.
+[`cli-config.md`](cli-config.md#file-locations) reserves the improve state directory and the `cycle/` directory, where core
+writes nothing.
 
 ### 3.6 The cycle wrapper (dotfiles)
 
@@ -572,7 +568,7 @@ statusline, with the patch, or the branch, OID, title and body, in the stamp.
 ### 3.9 Time budget
 
 Core gives each `stack run cycle` call one 30-min deadline (`internal/ext/ext.go:50`) and kills only the direct
-child at expiry (`phase2-core.md` §2.2). The job (§3.6) therefore makes one call per extension, in the order
+child at expiry ([`extensions.md`](extensions.md#limits-and-failures)). The job (§3.6) therefore makes one call per extension, in the order
 `shuymn/dotfiles` `docs/stack-cycle.md` states, so each extension has a stage of its own, and each extension sets its own absolute deadline on a
 monotonic clock when it starts, before core's, reserves its cleanup and response time, and cuts every child timeout
 to fit.
@@ -806,7 +802,7 @@ I7); no remote write without enough time (I14); one run at a time (I5); a Codex 
 
 | ID | EARS claim | Test | Required assertions |
 |---|---|---|---|
-| K1 | `stack --version --json` shall print `version` and `gh_model` equal to `ghargs.GhVersion`; `--version` output shall not change. | `cli.TestVersionJSON` | both fields and values; plain output byte-equal to before |
+| K1 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-6. | | |
 | K2 | Non-test files under `extensions/` shall not import `internal/`, and `cmd/`, `internal/` shall not import `extensions/`; extension tests may import `proctest` and `gittest`. | `golangci-lint` depguard in `scripts/test` | checked once in the PR: a scratch import in each forbidden direction fails lint, an extension test importing `proctest` passes |
 | O1 | When a source fails, observe shall mark only that source, keep the other sources' results, and answer `warn`. | `observe.TestSourceIsolation` | unreadable transcript → `fail` listed; gh still queried and its items present; T3 failure keeps transcript items |
 | O2 | Observe shall select transcripts by mtime ≥ `since` without an upper bound, count only records in `[since, until)`, and read only complete lines of regular files. | `observe.TestWindow` | boundary timestamps; a file whose mtime moved past `until` by an append keeps its in-window records; unterminated last line skipped; FIFO and symlink listed unreadable |
