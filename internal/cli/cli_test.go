@@ -109,7 +109,7 @@ func TestUnknownCommand(t *testing.T) {
 		{[]string{"kit", "shut", "x"}, "stack kit: missing or unknown subcommand"},
 		{[]string{"hook", "claude"}, "stack hook claude: missing or unknown subcommand"},
 		{[]string{"hook", "codex", "x"}, "stack hook: missing or unknown subcommand"},
-		{[]string{"budget", "status"}, `unknown command "budget"`}, // C12: removed
+		{[]string{"budget", "status"}, `unknown command "budget"`}, // CFG-7: removed
 	}
 	for _, tt := range tests {
 		r := run(t, nil, tt.args...)

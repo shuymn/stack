@@ -250,7 +250,7 @@ func TestOwnerCheckout(t *testing.T) {
 	}
 }
 
-// Protocol §3: a huge model summary stays whole in the stamp and is cut in the response.
+// Protocol (docs/design/extensions.md#response): a huge model summary stays whole in the stamp and is cut in the response.
 func TestResponseSize(t *testing.T) {
 	t.Parallel()
 	f := newFx(t)

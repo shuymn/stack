@@ -261,7 +261,7 @@ func TestStageDeadline(t *testing.T) {
 
 // TestStageDeadlineFits checks that the production deadline, plus what is reserved for git's exit
 // and the answer, ends before the outbound stage deadline less core's pipe-reaping allowance
-// (docs/architecture.md §3: 120 s and 2 s).
+// (docs/design/extensions.md#limits-and-failures: 120 s and 2 s).
 func TestStageDeadlineFits(t *testing.T) {
 	const stageDeadline, reaping = 120 * time.Second, 2 * time.Second
 	if checkTimeout+answerReserve > stageDeadline-reaping || checkTimeout <= 0 {

@@ -204,7 +204,7 @@ func assertMessageOutcome(t *testing.T, out outcome, lines []string, stderr stri
 	}
 }
 
-// TestOutboundMessageRequest: the message checks get the outbound request of §4.1 with repo the
+// TestOutboundMessageRequest: the message checks get the outbound request of extensions.md#request with repo the
 // top level, after the one git call that found it.
 func TestOutboundMessageRequest(t *testing.T) {
 	t.Parallel()

@@ -37,7 +37,7 @@ func findings(t *testing.T, r Result) []map[string]string {
 	return f
 }
 
-// TestRunResponses covers C21's per-response evaluation: JSON and exit per case.
+// TestRunResponses covers EXT-5's per-response evaluation: JSON and exit per case.
 func TestRunResponses(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -160,7 +160,7 @@ func TestRunResponses(t *testing.T) {
 	}
 }
 
-// TestEvaluateOrder covers C21's evaluation order: a timeout, a pipe overrun or truncation warns
+// TestEvaluateOrder covers EXT-5's evaluation order: a timeout, a pipe overrun or truncation warns
 // even when the stdout received so far is a valid response, and the exit code is ignored for a
 // valid one.
 func TestEvaluateOrder(t *testing.T) {
@@ -187,7 +187,7 @@ func TestEvaluateOrder(t *testing.T) {
 	}
 }
 
-// TestEvaluateStrictResponse covers C21's response shape: stdout must be UTF-8, context a string
+// TestEvaluateStrictResponse covers EXT-5's response shape: stdout must be UTF-8, context a string
 // and findings an array; null is neither, and an absent field takes its empty value.
 func TestEvaluateStrictResponse(t *testing.T) {
 	t.Parallel()
@@ -223,7 +223,7 @@ func TestEvaluateStrictResponse(t *testing.T) {
 	}
 }
 
-// TestRunStageDeadline covers C21's one deadline per stage: two extensions that hang finish within
+// TestRunStageDeadline covers EXT-5's one deadline per stage: two extensions that hang finish within
 // one budget plus one cleanup grace period, and the second never starts.
 func TestRunStageDeadline(t *testing.T) {
 	t.Parallel()
@@ -276,7 +276,7 @@ func TestRunStartFailure(t *testing.T) {
 	}
 }
 
-// TestRunAggregate covers C21's aggregation at outbound, the stage that can block: block > warn >
+// TestRunAggregate covers EXT-5's aggregation at outbound, the stage that can block: block > warn >
 // pass, skipped listed, zero run = pass.
 func TestRunAggregate(t *testing.T) {
 	t.Parallel()
@@ -337,7 +337,7 @@ func TestRunAggregate(t *testing.T) {
 	}
 }
 
-// TestBlockDemotion covers C1: a block at entry, merged or cycle is recorded as warn with its context and
+// TestBlockDemotion covers EXT-1: a block at entry, merged or cycle is recorded as warn with its context and
 // findings kept, the stage finding appended and error set; outbound keeps block.
 func TestBlockDemotion(t *testing.T) {
 	t.Parallel()
@@ -408,7 +408,7 @@ func TestRunStderrAndEnv(t *testing.T) {
 	}
 }
 
-// TestValidName covers C21's name rule: one lower-case file-name component.
+// TestValidName covers EXT-5's name rule: one lower-case file-name component.
 func TestValidName(t *testing.T) {
 	t.Parallel()
 	for _, n := range []string{"jev-router", "observe", "a1", "9"} {
@@ -445,7 +445,7 @@ func TestNames(t *testing.T) {
 	}
 }
 
-// TestRunDiscovery covers C21's discovery through PATH: missing → skipped, not runnable → warn,
+// TestRunDiscovery covers EXT-5's discovery through PATH: missing → skipped, not runnable → warn,
 // and the first runnable candidate wins. It changes PATH, so it is not parallel.
 func TestRunDiscovery(t *testing.T) {
 	early, late := t.TempDir(), t.TempDir()

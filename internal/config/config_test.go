@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// want5 is docs/architecture.md §5, written out rather than taken from Defaults.
+// want5 is the defaults of docs/design/cli-config.md, written out rather than taken from Defaults.
 func want5() Config {
 	return Config{
 		Version: 1,
@@ -82,10 +82,10 @@ message_checks = []
 `)
 	cfg, warnings, err := Load(p)
 	if err != nil || len(warnings) != 0 {
-		t.Fatalf("Load(§5 file) = %v, %q", err, warnings)
+		t.Fatalf("Load(defaults file) = %v, %q", err, warnings)
 	}
 	if !reflect.DeepEqual(cfg, want5()) {
-		t.Fatalf("Load(§5 file) =\n%+v\nwant\n%+v", cfg, want5())
+		t.Fatalf("Load(defaults file) =\n%+v\nwant\n%+v", cfg, want5())
 	}
 }
 
@@ -185,7 +185,7 @@ entry = []
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(cfg, want5()) {
-		t.Fatalf("Load =\n%+v\nwant §5 defaults", cfg)
+		t.Fatalf("Load =\n%+v\nwant the documented defaults", cfg)
 	}
 	slices.Sort(warnings)
 	want := []string{

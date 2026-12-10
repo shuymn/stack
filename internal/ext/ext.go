@@ -1,4 +1,4 @@
-// Package ext runs optional extensions over the process protocol of docs/architecture.md §3.
+// Package ext runs optional extensions over the process protocol of docs/design/extensions.md.
 //
 // An extension `<name>` is the executable `stack-<name>` on PATH. It receives one JSON request on
 // stdin and answers one JSON response on stdout. An extension that is not installed is skipped; one

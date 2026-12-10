@@ -23,7 +23,7 @@ them, as `powershell-guard.md` §8 lists its own.
 | `sessions/<id>.kits` | `stack kit open/close` (`internal/kit/store.go:103-134,198-215`) | `kit.Store` under the lock (`internal/kit/store.go:46-77`) | the ask-owner hook (`shuymn/dotfiles` `home/dot_claude/hooks/executable_ask-owner-checklist.sh`), steward (`shuymn/dotfiles` `home/dot_claude/agents/steward.md`); steward's caller lookup is best-effort, and its instructions say how it reports the session it inspected or an unresolved caller | `phase2-core.md` §4.1 "Read-only format for external readers"; why it is read directly: §3.1 |
 | The audit-due line | `stack-audit-due` (`extensions/auditdue/auditdue.go:222`), printed by `pr merge` (`internal/merge/merged.go:83-93`) | none | the orchestrator by instruction (`shuymn/dotfiles` `home/dot_claude/skills/hiden/references/attention.md`, `commit-pr.md`) | `core-stages.md` §4.7 "The due line"; why it names no dir: §3.2 |
 | Steward request and report | the orchestrator; steward | none | — | `shuymn/dotfiles` (`agents/steward.md`, hiden); `core-stages.md` §4.8 only points there |
-| `~/.local/state/stack/cycle/` | the dotfiles cycle wrapper | none | the dotfiles statusline | reserved in `phase2-core.md` §2.1; contract: `shuymn/dotfiles` `docs/stack-cycle.md` (§5.2) |
+| `~/.local/state/stack/cycle/` | the dotfiles cycle wrapper | none | the dotfiles statusline | reserved in [`cli-config.md`](cli-config.md#file-locations); contract: `shuymn/dotfiles` `docs/stack-cycle.md` (§5.2) |
 
 ## 3. Decisions
 
@@ -72,7 +72,7 @@ embedded fallback would change the prompt of every target without the key, so it
 ### 5.2 Cycle summary files
 
 `shuymn/dotfiles` owns the cycle wrapper's summary files and their validation, freshness and display rules; see its
-`docs/stack-cycle.md`. `phase2-core.md` §2.1 reserves the directory so no `stack` file lands there, and
+`docs/stack-cycle.md`. [`cli-config.md`](cli-config.md#file-locations) reserves the directory so no `stack` file lands there, and
 `phase3-cycle.md` owns the extension protocol and the `observe/latest.json` contract. Revisit the decision if a
 reader outside `shuymn/dotfiles` needs the summary or `stack` gains its own scheduled runner; having
 `stack run cycle` write the files would be a public behaviour change for the owner to decide.
@@ -107,5 +107,5 @@ reader outside `shuymn/dotfiles` needs the summary or `stack` gains its own sche
 | L3 | Compact restore shall emit the tags and markers of `phase2-core.md` §4.2 step 6 within 9,500 UTF-16 units, and other sources nothing. | `phase2-core.md` §4.2 | `session.TestWorker` (worker line, `<worker-rules>`, `<original-brief>`), `session.TestCompact` (kits, `<orchestration-board>`, `[kits omitted: .kits locked]`), `session.TestReservedMarkers` and `session.TestMultiKitReservation` (`[state omitted: …]`, `[brief omitted: …]`), `session.TestBudgetUTF16` (`[...cut N chars]`, the total), `session.TestBoards` (board not launched without room), `session.TestCompactEntry`, `session.TestCompactEntryDeadline`, `session.TestEntryOmittedMarker` (entry blocks, `<orchestration-handover>`, `[entry skipped: deadline]`, `[entry context omitted: …]`), `session.TestExport` (other sources print nothing), `session.TestRestoreMarkers` (the items block, `[kits omitted: .kits unreadable]`, `[board omitted: …]`, `[board skipped: deadline]`, `[items omitted: …]`, `[handover omitted: …]`, `[worker rules omitted: …]`), `session.TestCompactEntryMarkers` (`[entry extensions skipped: …]`, `[entry context omitted: …]` from an injected extension response; C19's empty `[stages].entry` invokes no extension) |
 | L4 | Verify the `.kits` read/write contract in `phase2-core.md` §4.1. | §3.1 | `kit.TestStore`, `kit.TestStoreReadsCRLFAndSkipsInvalidLines`, `kit.TestStoreTempFileIsUnique` |
 | L5 | Verify the due-line context and its placement after `MERGED` as specified in `core-stages.md` §4.7. | §3.2 | `auditdue.TestK`, `auditdue.TestStateUnchanged` (the context), `merge.TestMergedStage` (printing after `MERGED`) |
-| L6 | The `kits` sent to live `merged` and `entry` requests shall name dirs under the configured kit root. | §3.2 | `cli.TestRequestKits` (default root), `cli.TestRelativeKitRoot` and `session.TestRelativeKitRoot` (a relative root) |
+| L6 | Moved to [extensions.md](extensions.md#contract-checks) EXT-3. | | |
 | L7 | Each contract shall be stated once, and the docs shall add no local path (the `public-text` rule of this public repository). | §1; AGENTS.md | §2 read against the sections it names; `stack-public check <base>..<head>` on the review range passes (POSIX and Windows home paths, private terms) |
