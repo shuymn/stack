@@ -16,6 +16,35 @@ import (
 // any error prints nothing, and a broken config falls back to the defaults.
 func runSessionStart(ctx context.Context, env Env, _ invocation) error {
 	start := time.Now()
+	runSessionHook(env, func(in hookio.Input, cfg config.Config) ([]byte, []error) {
+		return session.Start(ctx, session.Params{
+			Input:  in,
+			Home:   env.Home,
+			Getenv: env.Getenv,
+			Config: cfg,
+			Runner: proc.Exec{},
+			Stderr: env.Stderr,
+			Start:  start,
+		})
+	})
+	return nil
+}
+
+// runSessionStartReferences is `stack hook claude session-start-references`, failing open as
+// runSessionStart does.
+func runSessionStartReferences(ctx context.Context, env Env, _ invocation) error {
+	runSessionHook(env, func(in hookio.Input, cfg config.Config) ([]byte, []error) {
+		return session.References(ctx, session.Params{
+			Input:  in,
+			Home:   env.Home,
+			Getenv: env.Getenv,
+			Config: cfg,
+		})
+	})
+	return nil
+}
+
+func runSessionHook(env Env, hook func(hookio.Input, config.Config) ([]byte, []error)) {
 	debug := env.Getenv != nil && hookio.Debug(env.Getenv)
 	hookio.Run(env.Stdin, env.Stdout, env.Stderr, debug, func(in hookio.Input) ([]byte, error) {
 		cfg := config.Defaults()
@@ -26,15 +55,7 @@ func runSessionStart(ctx context.Context, env Env, _ invocation) error {
 				_, _ = fmt.Fprintf(env.Stderr, "stack hook: %v; using defaults\n", err)
 			}
 		}
-		out, errs := session.Start(ctx, session.Params{
-			Input:  in,
-			Home:   env.Home,
-			Getenv: env.Getenv,
-			Config: cfg,
-			Runner: proc.Exec{},
-			Stderr: env.Stderr,
-			Start:  start,
-		})
+		out, errs := hook(in, cfg)
 		if debug {
 			for _, err := range errs {
 				_, _ = fmt.Fprintf(env.Stderr, "stack hook: %v\n", err)
@@ -42,5 +63,4 @@ func runSessionStart(ctx context.Context, env Env, _ invocation) error {
 		}
 		return out, nil
 	})
-	return nil
 }
