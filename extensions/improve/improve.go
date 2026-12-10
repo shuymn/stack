@@ -51,14 +51,14 @@ const (
 
 // Time budget (design §3.9).
 const (
-	defaultBudget     = 29 * time.Minute
-	defaultReserve    = 60 * time.Second
-	defaultFinal      = 10 * time.Second
-	defaultModelMin   = 5 * time.Minute
-	defaultAfterModel = 9 * time.Minute
-	defaultCodexMin   = 5 * time.Minute
-	defaultPushPR     = 2 * time.Minute
-	defaultStep       = 60 * time.Second
+	defaultBudget       = 29 * time.Minute
+	defaultReserve      = 60 * time.Second
+	defaultFinal        = 10 * time.Second
+	defaultModelMinimum = 5 * time.Minute
+	defaultAfterModel   = 9 * time.Minute
+	defaultCodexMinimum = 5 * time.Minute
+	defaultPushPR       = 2 * time.Minute
+	defaultStep         = 60 * time.Second
 )
 
 // limits are the time budget; zero values take the §3.9 defaults. Tests shorten them.
@@ -150,9 +150,9 @@ func (o Options) withDefaults() Options {
 		{&l.budget, defaultBudget},
 		{&l.reserve, defaultReserve},
 		{&l.final, defaultFinal},
-		{&l.modelMin, defaultModelMin},
+		{&l.modelMin, defaultModelMinimum},
 		{&l.afterModel, defaultAfterModel},
-		{&l.codexMin, defaultCodexMin},
+		{&l.codexMin, defaultCodexMinimum},
 		{&l.pushPR, defaultPushPR},
 		{&l.step, defaultStep},
 	} {

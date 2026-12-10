@@ -610,7 +610,10 @@ func TestClassify(t *testing.T) {
 				if len(c.Fixture.Samples[h]) == 0 {
 					t.Fatalf("%s: no samples for %s", c.Path, h)
 				}
-				body, _ := json.Marshal(r.Answer)
+				body, err := json.Marshal(r.Answer)
+				if err != nil {
+					t.Fatal(err)
+				}
 				if strings.Contains(string(body), `"dup_`) {
 					dups++
 				} else {
@@ -1130,7 +1133,10 @@ func TestClassify(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, r := range rec.Records {
-				body, _ := json.Marshal(r.Answer)
+				body, err := json.Marshal(r.Answer)
+				if err != nil {
+					t.Fatal(err)
+				}
 				switch {
 				case r.Status == 413:
 					large++
