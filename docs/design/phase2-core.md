@@ -314,11 +314,12 @@ passing result without context shows nothing. When the entry request cannot be b
 keeps the runner's 1 MiB cap (§2.2) and each extension response the protocol's 1 MiB cap (§4.7). Compact restore
 renders the same parts within the budget of §4.2, in the order and with the differences of §4.2 steps 6–7.
 
-**Active references** (`internal/kit/references.go`). A kit may hold `active-references.txt`: the files the
-orchestrator declares as the rules of the step in progress, restored whole at compaction by §4.2.1. The orchestrator
-writes it; at a step change it clears the file first, settles the next step in `state.md`, then writes the new list,
-so a compaction between the two finds no declaration rather than the previous step's. Clearing is an empty file or
-deleting it. `kit open`, the first hook (§4.2) and `stack-audit-due` never read it.
+**Active references** (`internal/kit/references.go`). A kit may hold a declaration, `active-references.txt`: the
+files the orchestrator declares as the rules of the step in progress (each one an active reference), which §4.2.1
+emits at compaction, each whole when it fits. The orchestrator writes the declaration; at a step change it clears it
+first, settles the next step in `state.md`, then writes the new list, so a compaction between the two finds no
+declaration rather than the previous step's. Clearing is an empty file or deleting it. `kit open`, the first hook
+(§4.2) and `stack-audit-due` never read it.
 
 - *File.* Read through the kit's `os.Root` like the other kit files: absent means no declaration; a file that is not
   regular, a symlink leaving the kit or dangling, one over 1 MiB, or any read error renders
@@ -327,23 +328,25 @@ deleting it. `kit open`, the first hook (§4.2) and `stack-audit-due` never read
   CR and stray spaces go, and `guide.md ` names `guide.md`); blank lines are skipped; there is no comment syntax.
   Order is priority. A line that is not valid UTF-8 renders `[active reference skipped: invalid UTF-8: <line>]`
   with U+FFFD in place of the invalid bytes, and is not read.
-- *Paths.* Each line is resolved as §2.1 resolves a config value (`~`, `~/`, `~\` under home; on Windows Git Bash
-  `/c/…` maps to `C:\…`, and a UNC path is absolute). `[active reference skipped: not absolute: <line>]` stands
-  for a relative line, `~user`, a `~` form while home is unknown, a result that is not absolute on the running OS
-  (a relative home), and on Windows `C:x`, `\x` and the Git Bash root (`/`, `/c/..`). Components are kept as
-  written; symlinks are followed.
-- *Reading one reference.* A stat comes first, because opening a FIFO blocks until a writer appears; Windows devices
+- *Paths.* Each line is resolved with no working directory: `~`, `~/` and `~\` under home, an absolute path as
+  written, and a relative line refused. On Windows a Git Bash path `/<drive>/…` maps to `<drive>:\…`, and a UNC
+  path is absolute. `[active reference skipped: not absolute: <line>]` stands for a relative line, `~user`, a `~`
+  form while home is unknown, a result that is not absolute on the running OS (a relative home), and on Windows
+  `C:x`, `\x`, the Git Bash root (`/`) and any other path under it that names no drive. Components are kept as
+  written, except that a Git Bash path whose `..` climbs above its drive mount is classified by its cleaned form
+  (`/c/..` is the Git Bash root, `/c/../d/x.md` is `D:\x.md`). Symlinks are followed.
+- *Reading one active reference.* A stat comes first, because opening a FIFO blocks until a writer appears; Windows devices
   and named pipes are not regular files either. `[active reference skipped: <reason>: <path>]` with reason
   `missing`, `not a regular file`, `over 1 MiB` (by the stat, or by reading more than 1 MiB) or `unreadable` (any
-  other stat, open or read error). The open handle is checked again for a regular file. A file swapped for a FIFO
+  other stat, open or read error). A file swapped for a FIFO
   between the stat and the open still blocks the open; only a process acting on the declared path in that window
   causes it, and the hook's wiring timeout then drops its whole output, not the first hook's.
 - *Body.* The file text with invalid UTF-8 replaced by U+FFFD, CRLF turned into LF and surrounding whitespace
   trimmed; frontmatter is kept.
 - *Repeats.* A path whose resolved string was already taken, in this kit or an earlier one, is dropped without a
   marker. Only the exact string counts: two spellings of one file (`a/link/../g.md`, `a/g.md`) are both read.
-- *No allowed roots.* Any absolute path is read: the core holds no path policy and references live in several
-  places. §6 lists the declaration as an unguarded read.
+- *No allowed roots.* Any absolute path is read: the core holds no path policy and active references live in
+  several places. §6 lists the declaration as an unguarded read.
 
 ### 4.2 `stack hook claude session-start`
 
@@ -365,8 +368,8 @@ Stdin: SessionStart payload. Env: `CLAUDE_ENV_FILE`.
 2. **Compact only.** Take the `<id>.lock` with a 1 s timeout, read `<id>.kits`, release, and render each listed kit
    whose dir exists. If the lock wait times out, the kit part is omitted (`[kits omitted: .kits locked]`) and the
    worker part below is still restored; any other lock or read failure (such as a lock file that cannot be opened)
-   leaves `[kits omitted: .kits unreadable]` the same way (`internal/kit/store.go:156-165,177-184`, `internal/session/session.go:382-388`). Distinct from both, when `filepath.Abs` cannot return the kit root built from the configuration, the kit
-   part ends before `.kits` is read, with no marker and no handover (`internal/session/session.go:378-381`); the
+   leaves `[kits omitted: .kits unreadable]` the same way (`internal/kit/store.go:156-165,177-184`, `internal/session/session.go:402-408`). Distinct from both, when `filepath.Abs` cannot return the kit root built from the configuration, the kit
+   part ends before `.kits` is read, with no marker and no handover (`internal/session/session.go:398-401`); the
    worker part is still restored. `~` expands under `HOME` and a relative `[kit].root` is taken from the config
    file's directory (`internal/paths/paths.go:323-329`); on POSIX, for example, this happens with a relative `HOME`
    and a working directory that cannot be resolved. Independently, if the session is a worker (step 3), restore the worker body (frontmatter
@@ -444,15 +447,15 @@ or timeout is also fail-open.
 
 ### 4.2.1 `stack hook claude session-start-references`
 
-The second SessionStart command: it restores, after a compaction, the active references (§4.1.1) of the session's
-kits under a budget of its own, so the first hook's restore keeps all of its 9,500 units. Claude Code delivers the
-`additionalContext` of each SessionStart command whole under its own 10,000-character limit, and the order of the
-two is not specified, so every piece names its kit or file.
+The second SessionStart command: after a compaction it emits, in its `additionalContext`, the active references
+(§4.1.1) of the session's kits under a budget of its own, so the first hook's restore keeps all of its 9,500 units.
+What the model sees is that text as Claude Code delivers it; the live check of P20 is where delivery is observed.
+The order of the two hooks' outputs is not specified, so each block names its kit and path, and each marker names
+the path, declaration or line it stands for.
 
 1. **Inputs.** Stdin: SessionStart payload. Config as §4.2 (a broken file falls back to the defaults). Only `compact`
    with a valid `session_id` and a known home does anything; every other source prints nothing (the settings
-   matcher also limits it to `compact`). It never writes `CLAUDE_ENV_FILE`: the first hook exports, and two
-   appenders would race.
+   matcher also limits it to `compact`). It never writes `CLAUDE_ENV_FILE`.
 2. **Kits.** It reads `<id>.kits` under the lock with a 1 s timeout (§4.2 step 2), on its own: a `kit close` between
    the two hooks' reads can make their lists differ. It takes the restorable kits in `.kits` order. A kit dir that
    vanished after the list read is skipped silently; any other failure to open it renders `[unreadable: <kit dir>]`.
@@ -465,12 +468,13 @@ two is not specified, so every piece names its kit or file.
 4. **Budget: 9,500 UTF-16 units** for the whole text, counted as in §4.2 step 5. First, every minimal form is
    reserved in piece order, each only when it fits: the markers whole, and for each block its
    `[active reference omitted: context limit: <path>]`. A marker that does not fit takes nothing, and a later,
-   shorter one can still fit. Then bodies are placed in the same order with no per-file cap. Each reference ends in
+   shorter one can still fit. Then bodies are placed in the same order with no per-file cap. Each active reference ends in
    one of four cases: *whole*; *cut*, the longest prefix on a code-point boundary that fits, closed by
    `[...cut N chars]` inside its tags (N the units removed); *omitted*, its reserved marker; *nothing*, when not even
-   that marker fit. So a reference arrives whole when it is declared, readable and fits what the earlier pieces and
-   the reserved markers leave; many unusable lines can turn an earlier readable reference into its omitted marker.
-   There is no fairness across kits: the first kit's first reference can take the room of later kits' bodies, whose
+   that marker fit. So an active reference is emitted whole when it is declared, readable and fits what the earlier
+   pieces and the reserved markers leave; many unusable lines can turn an earlier readable one into its omitted
+   marker.
+   There is no fairness across kits: the first kit's first active reference can take the room of later kits' bodies, whose
    markers stay reserved when they fit.
 5. **Output.** One JSON line as §4.2 step 6, only when some piece was placed. A session whose kits were read and
    declare nothing (absent or blank files) prints nothing.
@@ -496,13 +500,17 @@ Settings wiring (dotfiles): a `SessionStart` group of its own with `"matcher": "
 nothing at compaction. A `stack` too old to know the command exits 2 with usage on stderr, which Claude Code treats
 as a failed hook.
 
-Rejected channels: the first hook's budget (references would come after state, items and handover and be cut on
-large kits, or cut `state.md` if placed first); an `entry` extension (4,500-unit cap per result, no reservation,
-after the whole restore in the same budget); a PreToolUse gate (delivers no content and blocks ordinary calls on a
-reversible condition); PostCompact (no context injection); UserPromptSubmit (an automatic compaction can continue
-without a prompt); `systemMessage` (shown to the user, not the model); a flag on `session-start` (an old binary
-ignores it and reruns the restore and export in parallel); a hook outside `stack` (it would re-implement the kit
-root, the `.kits` lock, the file rules and the budget).
+Accepted limits. A cut body ends with `[...cut N chars]` inside its tags, so a file whose own text ends with such a
+line is indistinguishable from a cut one. Both hooks take the `.kits` lock, each with its own 1 s wait, so each keeps
+its compatibility only as a command run on its own: a `session-start-references` hook stalled while holding the lock can make the
+first hook print `[kits omitted: .kits locked]`, as a concurrent `kit open` can today.
+
+Rejected channels:
+- the first hook's budget: active references would come after state, items and handover and be cut on large kits,
+  or cut `state.md` if placed first;
+- an `entry` extension: a 4,500-unit cap per result, no reservation, after the whole restore in the same budget;
+- a PreToolUse gate: it delivers no content and blocks ordinary calls on a reversible condition;
+- a flag on `session-start`: an old binary ignores it and reruns the restore and export in parallel.
 
 ### 4.3 `stack hook claude pre-tool-use`
 
@@ -755,7 +763,7 @@ at stages that cannot block, with its compatibility exception (`docs/design/core
 | CRLF | worker body frontmatter, `.kits`, private-terms, handover files, transcripts | readers trim `\r`; added-line splitting keeps bare CR by design; temp repos use `core.autocrlf=false` (Windows runners default to `true`) |
 | Invalid UTF-8 | body/title files, private-terms | `check public` exit 2; hook: scanned as bytes, never errors |
 | Shell forms | `gh -R x pr merge`, `/opt/…/gh`, `gh.exe`, `env A=1 gh`, `mise exec -- gh`, `bash -c '…'`, `bash <<'EOF'`, `$(gh …)`, `a && gh …`, `cd d && gh …` | `shell` AST, parsed statement by statement (a later syntax error keeps earlier decisions) + argv0 basename + `ghargs` + recursion depth 2; cwd only across `cd X &&` |
-| Out of static scope | `gh` aliases, `xargs`, scripts, `python -c`, `$VAR` words, `cat f \| gh … -F -`, the unparsable tail after a syntax error (secrets still scan it as text). A path declared in a kit's `active-references.txt` is read by `session-start-references` (§4.2.1), not judged by `stack-guard`: the declaration is written from paths just read, but a mistyped line or a link retargeted later is read too, and its content enters the context and the transcript (no allowed-roots boundary, by the owner's decision). `PowerShell`, all call rules: a script that fails to lex (secrets still scan it), constructs outside the recognizer's listed command positions (script blocks other than the listed ones, calls inside method-call arguments other than `$()`, parameter defaults, even of an invoked block: `& { param($x=$(gh …)) }`), `cmd /c`, `Start-Process`, .NET/COM calls, splatting, variables other than the known home and drive names, syntax errors outside lexing that the engine rejects (a bare command inside method-call arguments: its calls are still judged, over-judging a script that runs nothing), a native argument holding `"` under Windows PowerShell 5.1's legacy argument passing (the program receives it split or unquoted, not as the static word); raw-merge and gh-publish: `gh` reached only through those, a native home `~` file argument on Windows (the file gh opens depends on the engine version, powershell-guard §3 Words), a home `~` form whose value holds `"`; gh-publish: file-producing pipes (`Get-Content F \| gh … -F -`), `~` in inline text (`gh pr comment 1 -b ~\notes.md` publishes a literal `~`, which `publictext` does not match), `$env:USERPROFILE` in native argv on other hosts, cwd after `;`, `Push-Location` or a bare `cd`; rmroot: pipeline input to `Remove-Item`, globs (`C:\*`), provider-qualified, `\\?\`, UNC and non-FileSystem paths (`HKCU:\`), a `-LiteralPath` value starting with `~` other than `~` with trailing separators on Windows and a `~`, `~/…` or `~\…` one on other hosts (unmeasured), a native home `~` form whose value holds `"`, bare roots and paths on drives declared by `New-PSDrive` anywhere in the script (also before the declaration), `.git` forms that need a `..` collapse (`.git/hooks/..`); secrets: deliberate obfuscation (backtick in a name, built strings). Native argv is modelled for the measured forms in powershell-guard §3; other engine-specific argument forms after a quoted `--%` or adjacent to quote-started tokens are judged by their static text and may differ from the engine | documented, not guarded (§0.4, §2.3) |
+| Out of static scope | `gh` aliases, `xargs`, scripts, `python -c`, `$VAR` words, `cat f \| gh … -F -`, the unparsable tail after a syntax error (secrets still scan it as text). A path declared in a kit's `active-references.txt` is read by `session-start-references` (§4.2.1), not judged by `stack-guard`: the declaration is written from paths just read, but a mistyped line or a link retargeted later is read too, and its content enters the context and the transcript (there is no allowed-roots boundary). `PowerShell`, all call rules: a script that fails to lex (secrets still scan it), constructs outside the recognizer's listed command positions (script blocks other than the listed ones, calls inside method-call arguments other than `$()`, parameter defaults, even of an invoked block: `& { param($x=$(gh …)) }`), `cmd /c`, `Start-Process`, .NET/COM calls, splatting, variables other than the known home and drive names, syntax errors outside lexing that the engine rejects (a bare command inside method-call arguments: its calls are still judged, over-judging a script that runs nothing), a native argument holding `"` under Windows PowerShell 5.1's legacy argument passing (the program receives it split or unquoted, not as the static word); raw-merge and gh-publish: `gh` reached only through those, a native home `~` file argument on Windows (the file gh opens depends on the engine version, powershell-guard §3 Words), a home `~` form whose value holds `"`; gh-publish: file-producing pipes (`Get-Content F \| gh … -F -`), `~` in inline text (`gh pr comment 1 -b ~\notes.md` publishes a literal `~`, which `publictext` does not match), `$env:USERPROFILE` in native argv on other hosts, cwd after `;`, `Push-Location` or a bare `cd`; rmroot: pipeline input to `Remove-Item`, globs (`C:\*`), provider-qualified, `\\?\`, UNC and non-FileSystem paths (`HKCU:\`), a `-LiteralPath` value starting with `~` other than `~` with trailing separators on Windows and a `~`, `~/…` or `~\…` one on other hosts (unmeasured), a native home `~` form whose value holds `"`, bare roots and paths on drives declared by `New-PSDrive` anywhere in the script (also before the declaration), `.git` forms that need a `..` collapse (`.git/hooks/..`); secrets: deliberate obfuscation (backtick in a name, built strings). Native argv is modelled for the measured forms in powershell-guard §3; other engine-specific argument forms after a quoted `--%` or adjacent to quote-started tokens are judged by their static text and may differ from the engine | documented, not guarded (§0.4, §2.3) |
 | Publish sources | §4.3 table, `stack pr merge --subject/--body` | per-command inputs; `--fill*` only via prior `check public` |
 | Merge bypasses | `gh pr merge` flags, `gh api …/pulls/N/merge`, GraphQL mutations (inline or `query=@file`) | denied after `gh` endpoint normalisation and a GraphQL parse (`gqlparser`); an unparsable query is not judged; a query from a pipe or variable is a static-scope gap |
 | Head races | PR head moves between view, checks and merge | checks by OID `H`, `--match-head-commit H`, readback compares full `H` |
@@ -862,11 +870,11 @@ those callers.
 | P17 | Where Windows is the runtime, the Go CLI and hook stdin/stdout handling shall behave as on POSIX, incl. `C:\Users\<name>\` detection. | §1, AGENTS.md | `windows-latest` green | CI job + `stack.exe check public` on a seeded repo |
 | P18 | While `deny_pencil_generate` is not `false`, the hook shall deny a Pencil `execute` whose code calls a function or method named `generate*` (case-insensitive; not in strings, comments or regex literals). Unparsable `input` and each `edits[].replace` are judged by the best-effort token fallback; a call inserted by a replacement between string fragments of the unseen snippet is not covered. | owner decision | deny unless disabled | live Pencil MCP session |
 | P19 | `budget status` shall display sizes and counts and never exit non-zero for being over. | §3 | exit 0 | run with an oversized `state.md` |
-| P20 | When a session whose restored kit declares a reference is compacted, the reference's whole rendered body shall be in the model's context without a `Read`, when it fits what the earlier pieces and the reserved markers leave. | issue #143 | both bodies whole in the second `additionalContext`; failure: absent, cut, or a path and preview | scratch `HOME`: `STACK_SESSION_ID=s stack kit open demo`, write the declaration, pipe `{"session_id":"s","source":"compact"}` to `stack hook claude session-start-references`, compare each body with the rendered file; live: `/compact` with the settings group, then read the transcript's hook context record |
-| P21 | The second output shall stay within 9,500 UTF-16 units, using `[...cut N chars]` and `[active reference omitted: context limit: <path>]`, each when it fits. | issue #143 | first reference whole, second cut, total ≤ 9,500 | as P20 with two large files; count UTF-16 units |
+| P20 | When a session whose restored kit declares an active reference is compacted, its rendered body shall be emitted whole in the second hook's `additionalContext`, when it fits what the earlier pieces and the reserved markers leave. | issue #143 | both bodies whole in the second `additionalContext`; the live check observes what Claude Code delivers; failure: absent, cut, or a path and preview | scratch `HOME`: `STACK_SESSION_ID=s stack kit open demo`, write the declaration, pipe `{"session_id":"s","source":"compact"}` to `stack hook claude session-start-references`, compare each body with the rendered file; live: `/compact` with the settings group, then read the transcript's hook context record |
+| P21 | The second output shall stay within 9,500 UTF-16 units, using `[...cut N chars]` and `[active reference omitted: context limit: <path>]`, each when it fits. | issue #143 | first active reference whole, second cut, total ≤ 9,500 | as P20 with two large files; count UTF-16 units |
 | P22 | `stack` Go code shall name no skill and no reference file name. | issue #143 | an arbitrary file name works the same | as P20 with an arbitrary file name |
-| P23 | If a declared line is missing, not absolute, not a regular file, over 1 MiB, unreadable or over the remaining budget, then both hooks shall exit 0, and the second shall go on with the later lines, showing their output when it fits. | issue #143 | skip markers, the valid body whole, exit 0, first hook output and env file unchanged | as P20, one line of each kind before a valid one, both hooks called; a FIFO on POSIX returns promptly |
-| P24 | While no kit has a declaration, `kit open` and the first hook shall emit byte-identical stdout, stderr, exit code and env-file effect, and the second hook nothing once the list and the kits were read. | design | empty diffs | build the previous and the new binary, compare both hooks and `kit open` for real kits, with `[stages].entry = []` and with one deterministic `entry` extension; `session.TestCompactIgnoresDeclaration`, `cli.TestKitOpenIgnoresDeclaration` |
+| P23 | If a declared line is missing, not absolute, not a regular file, over 1 MiB, unreadable or over the remaining budget, then both hooks shall exit 0, and the second shall go on with the later lines, each emitted when it fits. | issue #143 | skip markers when they fit, the valid body whole when it fits, exit 0, first hook output and env file unchanged | as P20, one line of each kind before a valid one, both hooks called; a FIFO on POSIX returns promptly; `cli.TestSessionStartHooksWithDeclaration` |
+| P24 | While no kit has a declaration, `kit open` and the first hook, each run on its own, shall emit byte-identical stdout, stderr, exit code and env-file effect, and the second hook nothing once the list and the kits were read. Run in parallel, the two hooks contend for the `.kits` lock (§4.2.1 accepted limits). | design | empty diffs | build the previous and the new binary, compare both hooks and `kit open` for real kits, with `[stages].entry = []` and with one deterministic `entry` extension; `session.TestCompactIgnoresDeclaration`, `cli.TestKitOpenIgnoresDeclaration` |
 
 ### 9.2 Plan layer
 
@@ -900,18 +908,18 @@ those callers.
 | C26 | When `gh pr merge` exits non-zero, `pr merge` shall read back and report merged only for `MERGED` + `H` + merge OID; it shall refuse `--subject/--body` with a local path. | `merge.TestReadback`, `merge.TestMessageLocalPath` | exit 0 + stderr note vs exit 1; empty or non-SHA merge OID → exit 1 |
 | C27 | `budget status` shall show byte sizes and per-role counts incl. `all`, and exit 0 regardless of sizes. | `budget.TestStatus` | exact bytes and counts asserted; `all`-only register shows its count; oversized → exit 0 |
 | C28 | When `--auto` is given, `pr merge` shall send `--auto --match-head-commit <full H>` only after steps 1–8 pass (and no auto-merge request is active), report success only for a read-back of `MERGED` + `H` + full merge OID, and on every stop condition attempt to disable auto-merge and decide by a final read-back. | `merge.TestAuto` | fake gh, injected clock, no real sleeps; exact exit code, stdout and argv order for: existing request refused; immediate merge; delayed merge; non-zero gh then verified merge; non-zero gh then open → disable without polling; open on `H` with no request → stop; merged other head; moved head → disable; `CLOSED`; unreadable polls to the deadline; disable fails then `OPEN` + `null` → not merged, then active or unreadable request → unknown, then `MERGED` `H` → success; cancel → disable |
-| C29 | When `active-references.txt` lists readable files, the second hook shall emit one `active-reference` block per distinct resolved path, in kit then file order, each body the rendered file. | `session.TestReferencesCompact` | full-text comparison; files with CRLF, no final LF, invalid UTF-8, frontmatter; two kits |
-| C30 | The declaration parser shall strip one leading U+FEFF, trim each line, skip blank lines, and mark an invalid-UTF-8 line without reading it. | `kit.TestReferenceLines` | BOM before an absolute first line, CRLF, a trailing space, blank lines, an invalid-UTF-8 line followed by a valid one; exact output |
+| C29 | When `active-references.txt` lists readable files, the second hook shall emit one `active-reference` block per distinct resolved path that fits, in kit then declaration order, each body the rendered file. | `session.TestReferencesCompact` | full-text comparison; files with CRLF, no final LF, invalid UTF-8, frontmatter; two kits |
+| C30 | The declaration parser shall strip one leading U+FEFF, trim each line, skip blank lines, and mark an invalid-UTF-8 line without reading it. | `kit.TestReferenceLines` | BOM before an absolute first line, CRLF, a trailing space, blank lines, an invalid-UTF-8 line followed by a valid one; two leading BOMs leave the second in the line (not absolute); exact output |
 | C31 | The parser shall expand `~` forms under home and mark `not absolute` for relative lines, `~user`, `~` forms with an empty home and results that are not absolute (a relative home). | `kit.TestReferenceLines` | each case, all OSes |
 | C32 | On Windows the parser shall mark `C:x`, `\x`, `/` and `/c/..` as not absolute and map `/c/<p>` to `C:\<p>`. | `kit.TestReferenceLinesWindows` (Windows CI) | raw strings; a UNC path accepted. Git Bash argument conversion, UNC shares, named pipes and devices: Windows machine |
 | C33 | De-duplication shall drop a repeat of the exact resolved string only. | `session.TestReferencesDedupe`, `kit.TestReferencesSeen` | the same path in two kits (once); `<dir>/link/../g.md` and `<dir>/g.md` (both kept) |
-| C34 | If a declared path is missing, a directory, larger than 1 MiB by its stat, or fails to stat, open or read, then the hook shall emit the matching skip marker and continue with later lines. | `kit.TestReferenceSkips` | each case followed by a valid file whose body must appear; a stat error other than not-exist (a path below a regular file) on POSIX only; an open failure (mode 000) on non-root Unix only; a 1 MiB file accepted |
+| C34 | If a declared path is missing, a directory, larger than 1 MiB by its stat, or fails to stat or open, then the hook shall emit the matching skip marker when it fits and continue with later lines. | `kit.TestReferenceSkips` | each case followed by a valid file whose body must appear; a stat error other than not-exist (a path below a regular file) on POSIX only; an open failure (mode 000) on non-root Unix only; a 1 MiB file accepted. Not tested: a read error after a successful open (no fixture produces one) |
 | C35 | If a declared path is a FIFO, then the hook shall mark it `not a regular file` without opening it. | `kit.TestReferenceFIFO` (Unix) | run in a child process killed at a 5 s deadline; marker and the next body |
 | C36 | When a declared path is a symlink to a regular file, the hook shall read the target. | `kit.TestReferenceSymlink` | skipped where symlinks cannot be created |
-| C37 | If `active-references.txt` is a directory, a dangling symlink, a symlink leaving the kit, or over 1 MiB, then the hook shall emit `[unreadable: <path>]`; if absent or blank, nothing for that kit. | `session.TestReferencesDeclarationFile` | one case each, exact output |
-| C38 | When the files exceed the budget, the hook shall place them in declaration order, each whole, else cut with `[...cut N chars]`, else its reserved omitted marker, else nothing, with the total ≤ 9,500 UTF-16 units. | `session.TestReferencesBudget` | a cut inside a surrogate pair (kept prefix and N hand-computed); a first file larger than the budget leaves a later readable file its omitted marker; a marker too long to fit followed by a short one that fits; skip markers leave a readable reference only its omitted marker; totals in UTF-16 |
+| C37 | If `active-references.txt` is a directory, a dangling symlink, a symlink leaving the kit, or over 1 MiB by its stat, then the hook shall emit `[unreadable: <path>]` when it fits; if absent or blank, nothing for that kit. | `session.TestReferencesDeclarationFile` | one case each, exact output. Not tested: a declaration growing past 1 MiB between the stat and the read |
+| C38 | When the files exceed the budget, the hook shall place them in kit then declaration order, each whole, else cut with `[...cut N chars]`, else its reserved omitted marker, else nothing, with the total ≤ 9,500 UTF-16 units. | `session.TestReferencesBudget` | an ASCII cut with its exact kept length and N; a cut inside a surrogate pair (kept prefix and N hand-computed); a first file larger than the budget leaves a later readable file its omitted marker; a marker too long to fit followed by a short one that fits; skip markers leave a readable active reference only its omitted marker; totals in UTF-16 |
 | C39 | Each emitted block shall name its kit. | `session.TestReferencesCompact` | two kits, `kit="<slug>"` before `path` in every tag |
 | C40 | When the source is not `compact`, or no restored kit has a non-empty declaration, the hook shall print nothing; it shall never write `CLAUDE_ENV_FILE`. | `session.TestReferencesQuiet` | a real declaration present, every non-compact source; an env file whose content differs from the export line compared byte for byte, compact included |
-| C41 | If the `.kits` lock is not taken within 1 s, the hook shall print `[active references omitted: .kits locked]`; if `.kits` cannot be read, `[active references omitted: .kits unreadable]`. | `cli.TestSessionStartReferencesKits` | lock held by a child process: marker, exit 0, stderr empty with and without `STACK_DEBUG=1`; `<id>.kits` a directory: marker, exit 0, stderr empty without debug and the diagnostic with it |
+| C41 | If the `.kits` lock is not taken within the configured wait (1 s), the hook shall print `[active references omitted: .kits locked]`; if `.kits` cannot be read, `[active references omitted: .kits unreadable]`. | `cli.TestSessionStartReferencesKits` | lock held by a child process: marker, exit 0, stderr empty with and without `STACK_DEBUG=1`; `<id>.kits` a directory: marker, exit 0, stderr empty without debug and the diagnostic with it; no wall-clock assertion of the wait |
 | C42 | A kit whose dir vanished after the list read shall be skipped silently; another open failure shall show `[unreadable: <kit dir>]`. | `session.TestReferencesVanishedKit` | seam between the list read and `os.OpenRoot` |
-| C43 | `stack hook claude session-start-references` shall print a valid compact output through `cli.Run`, fall back to config defaults on a broken `config.toml`, and exit 0 with no stdout on an undecodable payload. | `cli.TestSessionStartReferences` | the exact JSON line; broken config → same line; `x` and other payloads → empty stdout, exit 0 |
+| C43 | `stack hook claude session-start-references` shall print a valid compact output through `cli.Run`, fall back to config defaults on a broken `config.toml`, and exit 0 with no stdout on an undecodable payload. | `cli.TestSessionStartReferences`, `cli.TestSessionStartReferencesKitRoot` | the exact JSON line; broken config → same line; `x` and other payloads → empty stdout, exit 0; a valid config with a non-default `[kit].root` → that root's kit emitted |

@@ -187,7 +187,7 @@ Finding shape for both: `{"kind": "<slug>", "where": "<file:line | URL | path>",
 Prints `{"version":"<version>","gh_model":"<ghargs.GhVersion>"}` and exits 0; `stack --version` is unchanged.
 `stack-observe` needs the `gh` release the guard's argument model was written against (§3.3 gh version) and must not
 import `internal/ghargs`. A `stack` built before this change ignores the trailing `--json`, prints its plain version
-and exits 0 (`internal/cli/cli.go:154-156`); observe treats output that is not this JSON object as `unknown`. This
+and exits 0 (`internal/cli/cli.go:191-194`); observe treats output that is not this JSON object as `unknown`. This
 is an additive CLI change (`docs/architecture.md` §3 gains it in the same PR) and the only core change of
 Phase 3.
 
