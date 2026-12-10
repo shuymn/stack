@@ -297,7 +297,10 @@ func TestPack(t *testing.T) {
 			if err := json.Unmarshal(b.Body, &body); err != nil {
 				t.Fatal(err)
 			}
-			raw, _ := json.Marshal(body.Questions)
+			raw, err := json.Marshal(body.Questions)
+			if err != nil {
+				t.Fatal(err)
+			}
 			if len(raw) > QuestionBudget {
 				t.Fatalf("questions of %d bytes", len(raw))
 			}
