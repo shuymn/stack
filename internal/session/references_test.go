@@ -3,6 +3,7 @@ package session
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -14,8 +15,6 @@ import (
 
 const declName = "active-references.txt"
 
-// references runs the second hook with openRoot (nil means os.OpenRoot) and returns its
-// additionalContext ("" for no output).
 func (f *fixture) references(
 	in hookio.Input,
 	openRoot func(string) (*os.Root, error),
@@ -53,13 +52,16 @@ func (f *fixture) references(
 	return ctx, errs
 }
 
-// refBlock is the expected rendering of one active reference.
+const (
+	refTail = "\n</active-reference>"
+	finalLF = 1
+)
+
 func refBlock(slug, path, body string) string {
 	return "<active-reference kit=" + strconv.Quote(slug) + " path=" + strconv.Quote(path) +
-		">\n" + body + "\n</active-reference>"
+		">\n" + body + refTail
 }
 
-// declare opens slug with a declaration of lines.
 func (f *fixture) declare(slug string, lines ...string) {
 	f.t.Helper()
 	f.open(slug, map[string]string{declName: strings.Join(lines, "\n") + "\n"})
@@ -69,7 +71,6 @@ func omittedRef(path string) string {
 	return "[active reference omitted: context limit: " + path + "]"
 }
 
-// L1, L11: every readable reference whole, in kit then file order, each block naming its kit.
 func TestReferencesCompact(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -92,7 +93,6 @@ func TestReferencesCompact(t *testing.T) {
 	}
 }
 
-// L5: only a repeat of the exact resolved string is dropped, across kits.
 func TestReferencesDedupe(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -114,7 +114,6 @@ func TestReferencesDedupe(t *testing.T) {
 	}
 }
 
-// L9: an unusable declaration file is one marker; an absent or blank one is nothing.
 func TestReferencesDeclarationFile(t *testing.T) {
 	t.Parallel()
 	outside := filepath.Join(t.TempDir(), "outside.txt")
@@ -174,7 +173,6 @@ func TestReferencesDeclarationFile(t *testing.T) {
 	}
 }
 
-// L10: references take the budget in declaration order after every minimal form is reserved.
 func TestReferencesBudget(t *testing.T) {
 	t.Parallel()
 
@@ -183,21 +181,38 @@ func TestReferencesBudget(t *testing.T) {
 		f := newFixture(t)
 		path := filepath.Join(t.TempDir(), "emoji.md")
 		head := "<active-reference kit=\"demo\" path=" + strconv.Quote(path) + ">\n"
-		tail := "\n</active-reference>"
-		// The output is head, the kept prefix, "\n[...cut 2000 chars]" (20 units), tail (20)
-		// and the final LF: the budget leaves the prefix 9500-units(head)-41 units, one unit
-		// into the first emoji, so the cut keeps only the a's and removes the 1,000 emoji.
-		as := contractLimit - units(head) - 42
-		write(t, path, strings.Repeat("a", as)+strings.Repeat("\U0001F600", 1000))
+		const emoji, halfEmoji = 1000, 1
+		cut := "\n[...cut 2000 chars]"
+		as := contractLimit - units(head) - units(refTail) - finalLF - len(cut) - halfEmoji
+		write(t, path, strings.Repeat("a", as)+strings.Repeat("\U0001F600", emoji))
 		f.declare("demo", path)
 
 		got, _ := f.references(compactIn(testID), nil)
-		want := head + strings.Repeat("a", as) + "\n[...cut 2000 chars]" + tail + "\n"
+		want := head + strings.Repeat("a", as) + cut + refTail + "\n"
 		if got != want {
 			t.Fatalf("references = %q\nwant %q", squash(got), squash(want))
 		}
 		if units(got) != contractLimit-1 {
 			t.Fatalf("units = %d", units(got))
+		}
+	})
+
+	t.Run("ascii cut keeps every unit that fits", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		path := filepath.Join(t.TempDir(), "long.md")
+		const size = 20000
+		write(t, path, strings.Repeat("a", size))
+		f.declare("demo", path)
+		head := "<active-reference kit=\"demo\" path=" + strconv.Quote(path) + ">\n"
+		fiveDigitCut := len("\n[...cut 10000 chars]")
+		kept := contractLimit - units(head) - units(refTail) - finalLF - fiveDigitCut
+
+		got, _ := f.references(compactIn(testID), nil)
+		want := head + strings.Repeat("a", kept) +
+			fmt.Sprintf("\n[...cut %d chars]", size-kept) + refTail + "\n"
+		if got != want || units(got) != contractLimit {
+			t.Fatalf("references = %q (%d units)\nwant %q", squash(got), units(got), squash(want))
 		}
 	})
 
@@ -238,7 +253,9 @@ func TestReferencesBudget(t *testing.T) {
 		omitted := omittedRef(path)
 		// The omitted marker, a blank line, one skip marker filling the rest, the final LF.
 		skipPrefix := "[active reference skipped: not absolute: "
-		line := strings.Repeat("y", contractLimit-units(omitted)-2-len(skipPrefix)-1-1)
+		const blankLine, closing = 2, 1
+		line := strings.Repeat("y",
+			contractLimit-units(omitted)-blankLine-len(skipPrefix)-closing-finalLF)
 		f.declare("demo", path, line)
 
 		got, _ := f.references(compactIn(testID), nil)
@@ -252,7 +269,6 @@ func TestReferencesBudget(t *testing.T) {
 	})
 }
 
-// L12: nothing on other sources or without a non-empty declaration; the env file is never written.
 func TestReferencesQuiet(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -297,7 +313,6 @@ func TestReferencesQuiet(t *testing.T) {
 	checkEnv()
 }
 
-// L14: a kit dir that vanished after the list read is skipped; another open failure is marked.
 func TestReferencesVanishedKit(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
@@ -334,7 +349,6 @@ func TestReferencesVanishedKit(t *testing.T) {
 	}
 }
 
-// Guard: the first hook's compact output does not depend on a declaration.
 func TestCompactIgnoresDeclaration(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)

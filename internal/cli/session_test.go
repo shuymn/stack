@@ -9,11 +9,11 @@ import (
 	"testing"
 )
 
-// sessionStart pipes payload into `stack hook claude session-start` with home and env.
-func sessionStart(t *testing.T, home string, env map[string]string, payload string) result {
+// sessionStart pipes payload into `stack hook claude <sub>` with home and env.
+func sessionStart(t *testing.T, sub, home string, env map[string]string, payload string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run(t.Context(), []string{"hook", "claude", "session-start"}, Env{
+	code := Run(t.Context(), []string{"hook", "claude", sub}, Env{
 		Stdin:  strings.NewReader(payload),
 		Stdout: &stdout,
 		Stderr: &stderr,
@@ -33,7 +33,7 @@ func TestSessionStart(t *testing.T) {
 	statePath := filepath.Join(home, ".local", "state", "stack", "kits", "demo", "state.md")
 	writeFile(t, statePath, []byte("DEMO STATE\n"))
 
-	r := sessionStart(t, home, env, `{"session_id":"s1","source":"startup"}`)
+	r := sessionStart(t, "session-start", home, env, `{"session_id":"s1","source":"startup"}`)
 	if r.code != exitOK || r.stdout != "" || r.stderr != "" {
 		t.Fatalf("startup = %+v", r)
 	}
@@ -42,7 +42,7 @@ func TestSessionStart(t *testing.T) {
 		t.Fatalf("env file = %q, %v", data, err)
 	}
 
-	r = sessionStart(t, home, env, `{"session_id":"s1","source":"compact"}`)
+	r = sessionStart(t, "session-start", home, env, `{"session_id":"s1","source":"compact"}`)
 	var out struct {
 		HookSpecificOutput struct {
 			HookEventName     string `json:"hookEventName"`
@@ -60,6 +60,7 @@ func TestSessionStart(t *testing.T) {
 	writeFile(t, filepath.Join(home, ".claude", "agents", "opus-worker.md"), []byte("RULES\n"))
 	r = sessionStart(
 		t,
+		"session-start",
 		home,
 		nil,
 		`{"session_id":"s2","source":"compact","agent_type":"opus-worker"}`,
@@ -69,7 +70,14 @@ func TestSessionStart(t *testing.T) {
 	}
 
 	for _, payload := range []string{"x", "", "[]", `{"session_id":1}`} {
-		if r := sessionStart(t, home, env, payload); r.code != exitOK || r.stdout != "" ||
+		if r := sessionStart(
+			t,
+			"session-start",
+			home,
+			env,
+			payload,
+		); r.code != exitOK ||
+			r.stdout != "" ||
 			r.stderr != "" {
 			t.Errorf("payload %q = %+v, want exit 0 and no output", payload, r)
 		}
@@ -97,7 +105,13 @@ func TestSessionStartItems(t *testing.T) {
 					t.Fatalf("kit open = %+v, want its warning", r)
 				}
 
-				r := sessionStart(t, home, env, `{"session_id":"s1","source":"compact"}`)
+				r := sessionStart(
+					t,
+					"session-start",
+					home,
+					env,
+					`{"session_id":"s1","source":"compact"}`,
+				)
 				var out struct {
 					HookSpecificOutput struct {
 						AdditionalContext string `json:"additionalContext"`
@@ -139,7 +153,7 @@ func TestRelativeKitRoot(t *testing.T) {
 	writeFile(t, filepath.Join(home, ".config", "stack", "kits", "demo", "state.md"),
 		[]byte("DEMO STATE\n"))
 	t.Chdir(t.TempDir())
-	r := sessionStart(t, home, nil, `{"session_id":"s1","source":"compact"}`)
+	r := sessionStart(t, "session-start", home, nil, `{"session_id":"s1","source":"compact"}`)
 	if !strings.Contains(r.stdout, "DEMO STATE") {
 		t.Fatalf("compact from another dir = %+v", r)
 	}

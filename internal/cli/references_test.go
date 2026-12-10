@@ -12,26 +12,6 @@ import (
 	"github.com/shuymn/stack/internal/paths"
 )
 
-// sessionStartReferences pipes payload into `stack hook claude session-start-references`.
-func sessionStartReferences(
-	t *testing.T,
-	home string,
-	env map[string]string,
-	payload string,
-) result {
-	t.Helper()
-	var stdout, stderr bytes.Buffer
-	code := Run(t.Context(), []string{"hook", "claude", "session-start-references"}, Env{
-		Stdin:  strings.NewReader(payload),
-		Stdout: &stdout,
-		Stderr: &stderr,
-		Getenv: func(k string) string { return env[k] },
-		Home:   home,
-	})
-	return result{code, stdout.String(), stderr.String()}
-}
-
-// hookLine is the one JSON line a SessionStart hook prints for text.
 func hookLine(t *testing.T, text string) string {
 	t.Helper()
 	var ctx bytes.Buffer
@@ -44,10 +24,10 @@ func hookLine(t *testing.T, text string) string {
 		strings.TrimSuffix(ctx.String(), "\n") + "}}\n"
 }
 
+const refsHook = "session-start-references"
+
 const compactPayload = `{"session_id":"s1","source":"compact"}`
 
-// L15: the command prints one compact output line, uses the defaults on a broken config, and
-// prints nothing on an undecodable payload.
 func TestSessionStartReferences(t *testing.T) {
 	home := t.TempDir()
 	env := map[string]string{"STACK_SESSION_ID": "s1"}
@@ -61,30 +41,29 @@ func TestSessionStartReferences(t *testing.T) {
 
 	want := hookLine(t, `<active-reference kit="demo" path=`+strconv.Quote(ref)+
 		">\nGUIDE <body> & more\n</active-reference>\n")
-	r := sessionStartReferences(t, home, env, compactPayload)
+	r := sessionStart(t, refsHook, home, env, compactPayload)
 	if r.code != exitOK || r.stdout != want || r.stderr != "" {
 		t.Fatalf("compact = %+v\nwant stdout %q", r, want)
 	}
 
 	writeFile(t, filepath.Join(home, ".config", "stack", "config.toml"), []byte("version = \n"))
-	if r := sessionStartReferences(t, home, env, compactPayload); r.code != exitOK ||
+	if r := sessionStart(t, refsHook, home, env, compactPayload); r.code != exitOK ||
 		r.stdout != want || r.stderr != "" {
 		t.Fatalf("compact with broken config = %+v", r)
 	}
-	if r := sessionStartReferences(t, home, map[string]string{"STACK_DEBUG": "1"},
+	if r := sessionStart(t, refsHook, home, map[string]string{"STACK_DEBUG": "1"},
 		compactPayload); r.stdout != want || !strings.Contains(r.stderr, "using defaults") {
 		t.Fatalf("compact with broken config and STACK_DEBUG=1 = %+v", r)
 	}
 
 	for _, payload := range []string{"x", "", "[]", `{"session_id":1}`} {
-		if r := sessionStartReferences(t, home, env, payload); r.code != exitOK ||
+		if r := sessionStart(t, refsHook, home, env, payload); r.code != exitOK ||
 			r.stdout != "" || r.stderr != "" {
 			t.Errorf("payload %q = %+v, want exit 0 and no output", payload, r)
 		}
 	}
 }
 
-// L13: a `.kits` lock not taken in 1 s, or a `.kits` that cannot be read, prints its marker.
 func TestSessionStartReferencesKits(t *testing.T) {
 	t.Run("locked", func(t *testing.T) {
 		home := t.TempDir()
@@ -93,7 +72,7 @@ func TestSessionStartReferencesKits(t *testing.T) {
 		}
 		holdKitsLock(t, home, "s1")
 		for _, debug := range []string{"", "1"} {
-			r := sessionStartReferences(t, home, map[string]string{"STACK_DEBUG": debug},
+			r := sessionStart(t, refsHook, home, map[string]string{"STACK_DEBUG": debug},
 				compactPayload)
 			want := hookLine(t, "[active references omitted: .kits locked]\n")
 			if r.code != exitOK || r.stdout != want || r.stderr != "" {
@@ -108,18 +87,17 @@ func TestSessionStartReferencesKits(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := hookLine(t, "[active references omitted: .kits unreadable]\n")
-		r := sessionStartReferences(t, home, nil, compactPayload)
+		r := sessionStart(t, refsHook, home, nil, compactPayload)
 		if r.code != exitOK || r.stdout != want || r.stderr != "" {
 			t.Errorf("without debug: %+v, want stdout %q and no stderr", r, want)
 		}
-		r = sessionStartReferences(t, home, map[string]string{"STACK_DEBUG": "1"}, compactPayload)
+		r = sessionStart(t, refsHook, home, map[string]string{"STACK_DEBUG": "1"}, compactPayload)
 		if r.code != exitOK || r.stdout != want || !strings.Contains(r.stderr, "s1.kits") {
 			t.Errorf("STACK_DEBUG=1: %+v, want stdout %q and the diagnostic", r, want)
 		}
 	})
 }
 
-// Guard: `kit open` prints the same with and without a declaration.
 func TestKitOpenIgnoresDeclaration(t *testing.T) {
 	home := t.TempDir()
 	env := map[string]string{"STACK_SESSION_ID": "s1"}
@@ -132,5 +110,70 @@ func TestKitOpenIgnoresDeclaration(t *testing.T) {
 	after := runIn(t, home, env, "kit", "open", "demo")
 	if before != after || before.code != exitOK || !strings.Contains(after.stdout, "STATE") {
 		t.Fatalf("kit open before %+v, after %+v", before, after)
+	}
+}
+
+func TestSessionStartReferencesKitRoot(t *testing.T) {
+	home := t.TempDir()
+	writeFile(t, filepath.Join(home, ".config", "stack", "config.toml"),
+		[]byte("[kit]\nroot = \"custom-kits\"\n"))
+	env := map[string]string{"STACK_SESSION_ID": "s1"}
+	if r := runIn(t, home, env, "kit", "open", "demo"); r.code != exitOK {
+		t.Fatalf("kit open = %+v", r)
+	}
+	ref := filepath.Join(t.TempDir(), "guide.md")
+	writeFile(t, ref, []byte("GUIDE\n"))
+	kitDir := filepath.Join(home, ".config", "stack", "custom-kits", "demo")
+	writeFile(t, filepath.Join(kitDir, "active-references.txt"), []byte(ref+"\n"))
+
+	want := hookLine(t, `<active-reference kit="demo" path=`+strconv.Quote(ref)+
+		">\nGUIDE\n</active-reference>\n")
+	if r := sessionStart(t, refsHook, home, env, compactPayload); r.code != exitOK ||
+		r.stdout != want || r.stderr != "" {
+		t.Fatalf("compact = %+v\nwant stdout %q", r, want)
+	}
+}
+
+func TestSessionStartHooksWithDeclaration(t *testing.T) {
+	home := t.TempDir()
+	envFile := filepath.Join(t.TempDir(), "env")
+	env := map[string]string{"STACK_SESSION_ID": "s1", "CLAUDE_ENV_FILE": envFile}
+	if r := runIn(t, home, env, "kit", "open", "demo"); r.code != exitOK {
+		t.Fatalf("kit open = %+v", r)
+	}
+	kitDir := filepath.Join(home, ".local", "state", "stack", "kits", "demo")
+	writeFile(t, filepath.Join(kitDir, "state.md"), []byte("STATE\n"))
+	const envBefore = "export OTHER=1\n"
+	firstHook := func() (result, string) {
+		t.Helper()
+		writeFile(t, envFile, []byte(envBefore))
+		r := sessionStart(t, "session-start", home, env, compactPayload)
+		data, err := os.ReadFile(envFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r, string(data)
+	}
+	without, envWithout := firstHook()
+	if !strings.Contains(without.stdout, "STATE") {
+		t.Fatalf("first hook without a declaration = %+v", without)
+	}
+
+	ref := filepath.Join(t.TempDir(), "guide.md")
+	writeFile(t, ref, []byte("GUIDE\n"))
+	writeFile(t, filepath.Join(kitDir, "active-references.txt"), []byte("rel.md\n"+ref+"\n"))
+	with, envWith := firstHook()
+	if with != without || envWith != envWithout {
+		t.Fatalf("first hook with a declaration = %+v, env %q\nwant %+v, env %q",
+			with, envWith, without, envWithout)
+	}
+
+	writeFile(t, envFile, []byte(envBefore))
+	second := sessionStart(t, refsHook, home, env, compactPayload)
+	want := hookLine(t, "[active reference skipped: not absolute: rel.md]\n\n"+
+		`<active-reference kit="demo" path=`+strconv.Quote(ref)+">\nGUIDE\n</active-reference>\n")
+	data, err := os.ReadFile(envFile)
+	if second != (result{exitOK, want, ""}) || err != nil || string(data) != envBefore {
+		t.Fatalf("second hook = %+v, env %q, %v\nwant stdout %q", second, data, err, want)
 	}
 }
