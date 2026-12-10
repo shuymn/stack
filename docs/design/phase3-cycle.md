@@ -552,7 +552,7 @@ from this repository is `stack run cycle` itself and `observe/latest.json` (§3.
   `error` set (a complete answer written before a crash is used when the runner reports no error, time-out, pipe
   left open or stdout over its limit, `internal/ext/ext.go:289-299`). A failure of core itself exits 2 with its error
   on stderr, and stdout is then not guaranteed to hold a complete aggregate (`internal/cli/run.go:38-94`,
-  `internal/cli/cli.go:262-271`, `internal/ext/ext.go:217-231,289-310`).
+  `internal/cli/cli.go:268-277`, `internal/ext/ext.go:217-231,289-310`).
 - `stack run cycle` works on every OS; only the job is macOS-specific.
 
 ### 3.7 Statusline (dotfiles)
