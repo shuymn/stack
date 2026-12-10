@@ -176,7 +176,8 @@ reference of the step in progress, `none` when the state does not identify one.
 **Delivered references.** A case is excluded from the trigger only when the expected reference arrived whole before
 the step's first action: an `<active-reference>` block of the second compact output
 ([`phase2-core.md` §4.2.1](phase2-core.md#421-stack-hook-claude-session-start-references)), not cut, omitted or
-skipped. A reference that arrived in any other form still counts as unread until it is read.
+skipped; a block whose body ends with a `[...cut N chars]` line counts as cut. A reference that arrived in any other
+form still counts as unread until it is read.
 
 - *Candidates.* The `.md` files directly in `skills/hiden/references/` under the Claude configuration directory
   (`$CLAUDE_CONFIG_DIR`, else `.claude` joined to `os.UserHomeDir()`, so no home path is written in code and a

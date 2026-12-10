@@ -450,8 +450,9 @@ or timeout is also fail-open.
 The second SessionStart command: after a compaction it emits, in its `additionalContext`, the active references
 (§4.1.1) of the session's kits under a budget of its own, so the first hook's restore keeps all of its 9,500 units.
 What the model sees is that text as Claude Code delivers it; the live check of P20 is where delivery is observed.
-The order of the two hooks' outputs is not specified, so each block names its kit and path, and each marker names
-the path, declaration or line it stands for.
+The order of the two hooks' outputs is not specified, so each block names its kit and path; skip, omitted and
+unreadable markers name the path, declaration or line they stand for; and the two `.kits` markers report a failure
+to read the list.
 
 1. **Inputs.** Stdin: SessionStart payload. Config as §4.2 (a broken file falls back to the defaults). Only `compact`
    with a valid `session_id` and a known home does anything; every other source prints nothing (the settings
@@ -483,7 +484,8 @@ the path, declaration or line it stands for.
 |---|---|---|
 | undecodable payload, panic | nothing | the error |
 | broken `config.toml` | as with the defaults | the config error |
-| not `compact`, invalid id, no home, no kit, kit root unresolvable, every declaration absent or blank | nothing | the kit root error |
+| not `compact`, invalid id, no home, no kit, every declaration absent or blank | nothing | nothing |
+| kit root unresolvable | nothing | the kit root error |
 | `.kits` lock not taken within 1 s | `[active references omitted: .kits locked]` | nothing |
 | `.kits` unreadable | `[active references omitted: .kits unreadable]` | the read error |
 | kit dir vanished / other open failure | nothing / `[unreadable: <kit dir>]` | nothing |
@@ -501,9 +503,10 @@ nothing at compaction. A `stack` too old to know the command exits 2 with usage 
 as a failed hook.
 
 Accepted limits. A cut body ends with `[...cut N chars]` inside its tags, so a file whose own text ends with such a
-line is indistinguishable from a cut one. Both hooks take the `.kits` lock, each with its own 1 s wait, so each keeps
-its compatibility only as a command run on its own: a `session-start-references` hook stalled while holding the lock can make the
-first hook print `[kits omitted: .kits locked]`, as a concurrent `kit open` can today.
+line is indistinguishable from a cut one; a block whose body ends with such a line is to be treated as cut. Both
+hooks take the `.kits` lock, each with its own 1 s wait, so each keeps its compatibility only as a command run on its
+own: a `session-start-references` hook stalled while holding the lock can make the first hook print
+`[kits omitted: .kits locked]`, as a concurrent `kit open` can today.
 
 Rejected channels:
 - the first hook's budget: active references would come after state, items and handover and be cut on large kits,
@@ -873,7 +876,7 @@ those callers.
 | P20 | When a session whose restored kit declares an active reference is compacted, its rendered body shall be emitted whole in the second hook's `additionalContext`, when it fits what the earlier pieces and the reserved markers leave. | issue #143 | both bodies whole in the second `additionalContext`; the live check observes what Claude Code delivers; failure: absent, cut, or a path and preview | scratch `HOME`: `STACK_SESSION_ID=s stack kit open demo`, write the declaration, pipe `{"session_id":"s","source":"compact"}` to `stack hook claude session-start-references`, compare each body with the rendered file; live: `/compact` with the settings group, then read the transcript's hook context record |
 | P21 | The second output shall stay within 9,500 UTF-16 units, using `[...cut N chars]` and `[active reference omitted: context limit: <path>]`, each when it fits. | issue #143 | first active reference whole, second cut, total ≤ 9,500 | as P20 with two large files; count UTF-16 units |
 | P22 | `stack` Go code shall name no skill and no reference file name. | issue #143 | an arbitrary file name works the same | as P20 with an arbitrary file name |
-| P23 | If a declared line is missing, not absolute, not a regular file, over 1 MiB, unreadable or over the remaining budget, then both hooks shall exit 0, and the second shall go on with the later lines, each emitted when it fits. | issue #143 | skip markers when they fit, the valid body whole when it fits, exit 0, first hook output and env file unchanged | as P20, one line of each kind before a valid one, both hooks called; a FIFO on POSIX returns promptly; `cli.TestSessionStartHooksWithDeclaration` |
+| P23 | If a declared line is missing, not absolute, not a regular file, over 1 MiB, unreadable or over the remaining budget, then both hooks shall exit 0, and the second shall go on with the later lines, each emitted when it fits. | issue #143 | skip markers when they fit, the valid body whole when it fits, exit 0, the first hook's output and env file, run on its own, unchanged (the parallel case: §4.2.1 accepted limits) | as P20, one line of each kind before a valid one, both hooks called; a FIFO on POSIX returns promptly; `cli.TestSessionStartHooksWithDeclaration` |
 | P24 | While no kit has a declaration, `kit open` and the first hook, each run on its own, shall emit byte-identical stdout, stderr, exit code and env-file effect, and the second hook nothing once the list and the kits were read. Run in parallel, the two hooks contend for the `.kits` lock (§4.2.1 accepted limits). | design | empty diffs | build the previous and the new binary, compare both hooks and `kit open` for real kits, with `[stages].entry = []` and with one deterministic `entry` extension; `session.TestCompactIgnoresDeclaration`, `cli.TestKitOpenIgnoresDeclaration` |
 
 ### 9.2 Plan layer
@@ -916,10 +919,10 @@ those callers.
 | C34 | If a declared path is missing, a directory, larger than 1 MiB by its stat, or fails to stat or open, then the hook shall emit the matching skip marker when it fits and continue with later lines. | `kit.TestReferenceSkips` | each case followed by a valid file whose body must appear; a stat error other than not-exist (a path below a regular file) on POSIX only; an open failure (mode 000) on non-root Unix only; a 1 MiB file accepted. Not tested: a read error after a successful open (no fixture produces one) |
 | C35 | If a declared path is a FIFO, then the hook shall mark it `not a regular file` without opening it. | `kit.TestReferenceFIFO` (Unix) | run in a child process killed at a 5 s deadline; marker and the next body |
 | C36 | When a declared path is a symlink to a regular file, the hook shall read the target. | `kit.TestReferenceSymlink` | skipped where symlinks cannot be created |
-| C37 | If `active-references.txt` is a directory, a dangling symlink, a symlink leaving the kit, or over 1 MiB by its stat, then the hook shall emit `[unreadable: <path>]` when it fits; if absent or blank, nothing for that kit. | `session.TestReferencesDeclarationFile` | one case each, exact output. Not tested: a declaration growing past 1 MiB between the stat and the read |
+| C37 | If `active-references.txt` is a directory, a dangling symlink, a symlink leaving the kit, or over 1 MiB when read, then the hook shall emit `[unreadable: <path>]` when it fits; if absent or blank, nothing for that kit. | `session.TestReferencesDeclarationFile` | one case each, exact output |
 | C38 | When the files exceed the budget, the hook shall place them in kit then declaration order, each whole, else cut with `[...cut N chars]`, else its reserved omitted marker, else nothing, with the total ≤ 9,500 UTF-16 units. | `session.TestReferencesBudget` | an ASCII cut with its exact kept length and N; a cut inside a surrogate pair (kept prefix and N hand-computed); a first file larger than the budget leaves a later readable file its omitted marker; a marker too long to fit followed by a short one that fits; skip markers leave a readable active reference only its omitted marker; totals in UTF-16 |
 | C39 | Each emitted block shall name its kit. | `session.TestReferencesCompact` | two kits, `kit="<slug>"` before `path` in every tag |
-| C40 | When the source is not `compact`, or no restored kit has a non-empty declaration, the hook shall print nothing; it shall never write `CLAUDE_ENV_FILE`. | `session.TestReferencesQuiet` | a real declaration present, every non-compact source; an env file whose content differs from the export line compared byte for byte, compact included |
+| C40 | When the source is not `compact`, or the list and the kits were read and no restored kit has a non-empty declaration, the hook shall print nothing (a `.kits` failure prints its marker, C41); it shall never write `CLAUDE_ENV_FILE`. | `session.TestReferencesQuiet` | a real declaration present, every non-compact source; an env file whose content differs from the export line compared byte for byte, compact included |
 | C41 | If the `.kits` lock is not taken within the configured wait (1 s), the hook shall print `[active references omitted: .kits locked]`; if `.kits` cannot be read, `[active references omitted: .kits unreadable]`. | `cli.TestSessionStartReferencesKits` | lock held by a child process: marker, exit 0, stderr empty with and without `STACK_DEBUG=1`; `<id>.kits` a directory: marker, exit 0, stderr empty without debug and the diagnostic with it; no wall-clock assertion of the wait |
 | C42 | A kit whose dir vanished after the list read shall be skipped silently; another open failure shall show `[unreadable: <kit dir>]`. | `session.TestReferencesVanishedKit` | seam between the list read and `os.OpenRoot` |
 | C43 | `stack hook claude session-start-references` shall print a valid compact output through `cli.Run`, fall back to config defaults on a broken `config.toml`, and exit 0 with no stdout on an undecodable payload. | `cli.TestSessionStartReferences`, `cli.TestSessionStartReferencesKitRoot` | the exact JSON line; broken config → same line; `x` and other payloads → empty stdout, exit 0; a valid config with a non-default `[kit].root` → that root's kit emitted |
