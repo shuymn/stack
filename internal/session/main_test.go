@@ -134,8 +134,13 @@ func (f *fixture) start(in hookio.Input) (string, []error) {
 		hookCtx = f.ctx
 	}
 	out, errs := Start(hookCtx, p)
+	return f.decode(out), errs
+}
+
+func (f *fixture) decode(out []byte) string {
+	f.t.Helper()
 	if out == nil {
-		return "", errs
+		return ""
 	}
 	var doc struct {
 		HookSpecificOutput struct {
@@ -153,7 +158,7 @@ func (f *fixture) start(in hookio.Input) (string, []error) {
 	if n := units(ctx); n > contractLimit {
 		f.t.Fatalf("context is %d UTF-16 units, over %d", n, contractLimit)
 	}
-	return ctx, errs
+	return ctx
 }
 
 // contractLimit is the compact budget the contract states (phase2-core.md §4.2 step 5), written

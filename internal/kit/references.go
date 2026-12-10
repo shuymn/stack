@@ -1,0 +1,145 @@
+package kit
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/shuymn/stack/internal/paths"
+)
+
+const ReferencesFile = "active-references.txt"
+
+const fileLimit = 1 << 20
+
+type Reference struct {
+	Path   string
+	Body   string
+	Marker string
+}
+
+func ReadDeclaration(root *os.Root) ([]byte, error) {
+	// A stat precedes the open: opening a FIFO blocks until a writer appears.
+	info, err := Stat(root, ReferencesFile)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errNotRegular
+	}
+	f, err := root.Open(ReferencesFile)
+	if err != nil {
+		return nil, fmt.Errorf("open %s: %w", ReferencesFile, err)
+	}
+	defer func() { _ = f.Close() }()
+	return readRegular(f)
+}
+
+var (
+	errNotRegular = errors.New("not a regular file")
+	errTooLarge   = errors.New("over 1 MiB")
+)
+
+func readRegular(f *os.File) ([]byte, error) {
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("stat %s: %w", f.Name(), err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errNotRegular
+	}
+	data, err := io.ReadAll(io.LimitReader(f, fileLimit+1))
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", f.Name(), err)
+	}
+	if len(data) > fileLimit {
+		return nil, errTooLarge
+	}
+	return data, nil
+}
+
+func References(home string, declaration []byte, seen map[string]bool) []Reference {
+	var out []Reference
+	for _, line := range referenceLines(home, declaration) {
+		if line.Marker != "" {
+			out = append(out, line)
+			continue
+		}
+		if seen[line.Path] {
+			continue
+		}
+		seen[line.Path] = true
+		out = append(out, readReference(line.Path))
+	}
+	return out
+}
+
+func referenceLines(home string, declaration []byte) []Reference {
+	s := strings.TrimPrefix(string(declaration), "\uFEFF")
+	var out []Reference
+	for raw := range strings.SplitSeq(s, "\n") {
+		line := strings.TrimSpace(raw)
+		switch {
+		case line == "":
+			continue
+		case !utf8.ValidString(line):
+			shown := strings.ToValidUTF8(line, string(utf8.RuneError))
+			out = append(out, skipped("invalid UTF-8", shown))
+		default:
+			if path, ok := resolve(home, line); ok {
+				out = append(out, Reference{Path: path})
+			} else {
+				out = append(out, skipped("not absolute", line))
+			}
+		}
+	}
+	return out
+}
+
+func resolve(home, line string) (string, bool) {
+	if home == "" && paths.TildeForm(line, true) {
+		return "", false
+	}
+	path, ok := paths.Resolve(home, "", line, true)
+	if !ok || path == "" || path == paths.ShellRoot || !filepath.IsAbs(path) {
+		return "", false
+	}
+	return path, true
+}
+
+func readReference(path string) Reference {
+	// A stat precedes the open: opening a FIFO blocks until a writer appears.
+	info, err := os.Stat(path)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return skipped("missing", path)
+	case err != nil:
+		return skipped("unreadable", path)
+	case !info.Mode().IsRegular():
+		return skipped(errNotRegular.Error(), path)
+	case info.Size() > fileLimit:
+		return skipped(errTooLarge.Error(), path)
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return skipped("unreadable", path)
+	}
+	defer func() { _ = f.Close() }()
+	data, err := readRegular(f)
+	switch {
+	case errors.Is(err, errNotRegular), errors.Is(err, errTooLarge):
+		return skipped(err.Error(), path)
+	case err != nil:
+		return skipped("unreadable", path)
+	}
+	return Reference{Path: path, Body: strings.ReplaceAll(text(data), "\r\n", "\n")}
+}
+
+func skipped(reason, subject string) Reference {
+	return Reference{Marker: "[active reference skipped: " + reason + ": " + subject + "]"}
+}

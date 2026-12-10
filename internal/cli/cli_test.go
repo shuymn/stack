@@ -238,7 +238,7 @@ func TestCommandHelp(t *testing.T) {
 }
 
 func TestHooksExitZeroSilently(t *testing.T) {
-	for _, sub := range []string{"session-start", "pre-tool-use"} {
+	for _, sub := range []string{"session-start", "session-start-references", "pre-tool-use"} {
 		r := run(t, nil, "hook", "claude", sub, "unexpected")
 		if r.code != exitOK || r.stdout != "" || r.stderr != "" {
 			t.Errorf("hook %s = %+v, want exit 0 and no output", sub, r)

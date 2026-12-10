@@ -75,6 +75,15 @@ func helper(op string) int {
 				return fail(fmt.Errorf("read %q: duplicates", got))
 			}
 		}
+	case "references":
+		//nolint:gosec // G703: DECL is the test's own temp file.
+		data, err := os.ReadFile(os.Getenv("DECL"))
+		if err != nil {
+			return fail(err)
+		}
+		for _, r := range References(home, data, map[string]bool{}) {
+			_, _ = fmt.Printf("%q %q %q\n", r.Path, r.Body, r.Marker)
+		}
 	case "hold":
 		//nolint:gosec // G703: home is the test's own temp dir.
 		if err := os.MkdirAll(paths.SessionsDir(home), 0o700); err != nil {

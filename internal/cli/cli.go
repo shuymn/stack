@@ -90,6 +90,12 @@ var commands = []*command{
 		run:     runSessionStart,
 	},
 	{
+		path:    []string{"hook", "claude", "session-start-references"},
+		summary: "SessionStart hook, compact only: restore the kits' active references",
+		hook:    true,
+		run:     runSessionStartReferences,
+	},
+	{
 		path:    []string{"hook", "claude", "pre-tool-use"},
 		summary: "PreToolUse hook: deny a raw merge outside stack pr merge",
 		hook:    true,
