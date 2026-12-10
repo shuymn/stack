@@ -98,7 +98,7 @@ func TestPreToolUseCoreOnly(t *testing.T) {
 		}
 		merge := payload(t, cwd, "Bash", map[string]any{"command": "gh pr merge 1"})
 		assertRawMergeDeny(t, "gh pr merge 1", runHookStdin(t, h, merge))
-		// An input matching raw-merge and a moved rule is denied by core for raw-merge (§4.9).
+		// An input matching raw-merge and a moved rule is denied by core for raw-merge (core-stages §4.5).
 		both := payload(t, cwd, "Bash", map[string]any{"command": "cat .dev.vars && gh pr merge 1"})
 		assertRawMergeDeny(t, "secret read and raw merge", runHookStdin(t, h, both))
 	}

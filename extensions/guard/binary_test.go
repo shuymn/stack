@@ -152,9 +152,9 @@ func TestBinary(t *testing.T) {
 		}
 	})
 
-	// Both hooks run on a matching call (§4.5): an input matching raw-merge and secrets is denied
-	// by each, stack-guard for secrets and core for raw-merge (§4.9); a raw merge alone is denied by
-	// core only.
+	// Both hooks run on a matching call (core-stages §4.5): an input matching raw-merge and secrets
+	// is denied by each, stack-guard for secrets and core for raw-merge; a raw merge alone is denied
+	// by core only.
 	t.Run("two hooks", func(t *testing.T) {
 		home, cwd := t.TempDir(), t.TempDir()
 		both := bashPayload(t, cwd, "gh pr merge 1 && cat .dev.vars")

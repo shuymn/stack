@@ -1,5 +1,5 @@
 // Package config loads `~/.config/stack/config.toml` over the documented defaults
-// (docs/architecture.md §5).
+// (docs/design/cli-config.md).
 package config
 
 import (
@@ -63,7 +63,7 @@ type Merge struct {
 	MessageChecks []string
 }
 
-// Defaults returns the §5 defaults. Each call returns fresh slices.
+// Defaults returns the defaults of docs/design/cli-config.md. Each call returns fresh slices.
 func Defaults() Config {
 	return Config{
 		Version: supportedVersion,

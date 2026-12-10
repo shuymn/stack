@@ -27,7 +27,7 @@ const (
 	hitPrefix = "check public: "
 
 	// outboundDeadline is the protocol's outbound stage deadline, and pipeReaping the time core
-	// allows for an extension's pipes after it exits (docs/architecture.md §3).
+	// allows for an extension's pipes after it exits (docs/design/extensions.md#limits-and-failures).
 	outboundDeadline = 120 * time.Second
 	pipeReaping      = 2 * time.Second
 	// answerReserve is kept after the check's deadline for the killed git to exit and its pipes to

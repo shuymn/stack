@@ -70,7 +70,7 @@ func decodeAggregate(t *testing.T, r result) aggregate {
 	return a
 }
 
-// TestRunNoExtensions covers P15: with nothing installed every stage passes and lists the
+// TestRunNoExtensions covers EXT-7: with nothing installed every stage passes and lists the
 // configured names as skipped.
 func TestRunNoExtensions(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -144,7 +144,7 @@ func TestRunCommand(t *testing.T) {
 	}
 }
 
-// TestRunBlockExit covers C2: `stack run` exits 1 on block only at outbound, and a replay's
+// TestRunBlockExit covers EXT-2: `stack run` exits 1 on block only at outbound, and a replay's
 // expect is compared with the aggregate after demotion.
 func TestRunBlockExit(t *testing.T) {
 	longStageDeadlines(t)
@@ -222,7 +222,7 @@ func TestRunBlockExit(t *testing.T) {
 	}
 }
 
-// TestRunOutboundTexts covers C15: `stack run outbound` sends title, body and branch from
+// TestRunOutboundTexts covers EXT-4: `stack run outbound` sends title, body and branch from
 // --title-file, --body-file and --branch; each is "" when absent or explicitly empty, `~` is
 // resolved against home, and a non-UTF-8 file exits 2 before any extension runs.
 func TestRunOutboundTexts(t *testing.T) {
@@ -286,7 +286,7 @@ func TestRunOutboundTexts(t *testing.T) {
 	}
 }
 
-// TestRequestKits covers C3: a live entry or merged request lists the session's open kits in
+// TestRequestKits covers EXT-3: a live entry or merged request lists the session's open kits in
 // `.kits` order, [] without a valid id or under a held lock; outbound and cycle requests carry no
 // kits, and a live `stack run merged` request no merge field.
 func TestRequestKits(t *testing.T) {
@@ -466,7 +466,7 @@ func TestRunDryRun(t *testing.T) {
 	}
 }
 
-// TestRunReplay covers C22: the fixture's request is sent verbatim, its expect is compared, and a
+// TestRunReplay covers EXT-6: the fixture's request is sent verbatim, its expect is compared, and a
 // stage mismatch is rejected.
 func TestRunReplay(t *testing.T) {
 	// Absolute before extBin changes the working directory.
