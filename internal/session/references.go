@@ -16,9 +16,6 @@ import (
 
 const referenceTag = "active-reference"
 
-// References runs `stack hook claude session-start-references`: on compact only, it restores the
-// active references declared by the session's kits within Budget. It returns the hook stdout (nil
-// for none) and the errors it swallowed. It never writes CLAUDE_ENV_FILE.
 func References(ctx context.Context, p Params) ([]byte, []error) {
 	return references(ctx, p, os.OpenRoot)
 }

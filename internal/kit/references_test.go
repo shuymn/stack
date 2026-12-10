@@ -39,15 +39,20 @@ func TestReferenceLines(t *testing.T) {
 		{Marker: "[active reference skipped: invalid UTF-8: \uFFFD" + abs("bad.md") + "]"},
 		{Path: abs("after.md")},
 	}
-	if got := ReferenceLines(home, []byte(declaration)); !slices.Equal(got, want) {
-		t.Fatalf("ReferenceLines =\n%q\nwant\n%q", got, want)
+	if got := referenceLines(home, []byte(declaration)); !slices.Equal(got, want) {
+		t.Fatalf("referenceLines =\n%q\nwant\n%q", got, want)
+	}
+
+	twoBOMs := referenceLines(home, []byte("\uFEFF\uFEFF"+abs("first.md")+"\n"))
+	if want := []Reference{notAbsolute("\uFEFF" + abs("first.md"))}; !slices.Equal(twoBOMs, want) {
+		t.Errorf("two leading BOMs: referenceLines = %q, want %q", twoBOMs, want)
 	}
 
 	for _, h := range []string{"", "relative-home"} {
-		got := ReferenceLines(h, []byte("~/h.md\n~\n"))
+		got := referenceLines(h, []byte("~/h.md\n~\n"))
 		want := []Reference{notAbsolute("~/h.md"), notAbsolute("~")}
 		if !slices.Equal(got, want) {
-			t.Errorf("home %q: ReferenceLines = %q, want %q", h, got, want)
+			t.Errorf("home %q: referenceLines = %q, want %q", h, got, want)
 		}
 	}
 }
@@ -105,8 +110,9 @@ func TestReferenceSkips(t *testing.T) {
 	t.Run("exactly 1 MiB", func(t *testing.T) {
 		t.Parallel()
 		got := References("", []byte(limit), map[string]bool{})
-		if len(got) != 1 || got[0].Marker != "" || len(got[0].Body) != fileLimit {
-			t.Fatalf("References of a 1 MiB file: %d refs, marker %q", len(got), got[0].Marker)
+		want := []Reference{{Path: limit, Body: strings.Repeat("l", fileLimit)}}
+		if !slices.Equal(got, want) {
+			t.Fatalf("References of a 1 MiB file: %d refs, want one whole body", len(got))
 		}
 	})
 }

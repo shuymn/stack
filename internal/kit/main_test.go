@@ -35,7 +35,6 @@ func TestMain(m *testing.M) {
 //	add     adds each slug, ROUNDS times over
 //	cycle   adds then removes each slug, ROUNDS times over
 //	read    lists ROUNDS times; each list must contain every slug in SLUGS, without duplicates
-//	references prints References of the declaration file DECL, one %q-quoted Reference a line
 //	hold    takes the lock, prints "locked", and holds it until stdin closes or the process dies
 func helper(op string) int {
 	home, id := os.Getenv("HOME_DIR"), os.Getenv("ID")

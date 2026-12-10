@@ -13,22 +13,16 @@ import (
 	"github.com/shuymn/stack/internal/paths"
 )
 
-// ReferencesFile is a kit's active-reference declaration, relative to the kit dir.
 const ReferencesFile = "active-references.txt"
 
 const fileLimit = 1 << 20
 
-// Reference is one line of an active-reference declaration: a file read whole (Path and Body),
-// or a bare skip Marker.
 type Reference struct {
 	Path   string
 	Body   string
 	Marker string
 }
 
-// ReadDeclaration returns the content of the kit's ReferencesFile under root, or ErrMissing when
-// it does not exist. A declaration that is not a regular file or is over 1 MiB is an error, as is
-// a symlink leaving the kit.
 func ReadDeclaration(root *os.Root) ([]byte, error) {
 	// A stat precedes the open: opening a FIFO blocks until a writer appears.
 	info, err := Stat(root, ReferencesFile)
@@ -69,12 +63,9 @@ func readRegular(f *os.File) ([]byte, error) {
 	return data, nil
 }
 
-// References turns a declaration into its references, in line order: each line resolved under
-// home and read, or its skip marker. A resolved path already in seen is dropped; every path
-// returned is added to seen.
 func References(home string, declaration []byte, seen map[string]bool) []Reference {
 	var out []Reference
-	for _, line := range ReferenceLines(home, declaration) {
+	for _, line := range referenceLines(home, declaration) {
 		if line.Marker != "" {
 			out = append(out, line)
 			continue
@@ -83,15 +74,12 @@ func References(home string, declaration []byte, seen map[string]bool) []Referen
 			continue
 		}
 		seen[line.Path] = true
-		out = append(out, ReadReference(line.Path))
+		out = append(out, readReference(line.Path))
 	}
 	return out
 }
 
-// ReferenceLines parses a declaration: one leading U+FEFF is dropped, each LF-separated line is
-// trimmed, blank lines are skipped, and each other line becomes its resolved absolute Path or a
-// skip Marker.
-func ReferenceLines(home string, declaration []byte) []Reference {
+func referenceLines(home string, declaration []byte) []Reference {
 	s := strings.TrimPrefix(string(declaration), "\uFEFF")
 	var out []Reference
 	for raw := range strings.SplitSeq(s, "\n") {
@@ -124,9 +112,7 @@ func resolve(home, line string) (string, bool) {
 	return path, true
 }
 
-// ReadReference reads the file at path, which must be absolute, following symlinks: its rendered
-// body, or a skip marker when it is missing, not a regular file, over 1 MiB or unreadable.
-func ReadReference(path string) Reference {
+func readReference(path string) Reference {
 	// A stat precedes the open: opening a FIFO blocks until a writer appears.
 	info, err := os.Stat(path)
 	switch {
