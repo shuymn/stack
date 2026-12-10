@@ -1,7 +1,6 @@
 package session
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -30,26 +29,7 @@ func (f *fixture) references(
 		Config: f.cfg,
 	}
 	out, errs := references(f.t.Context(), p, openRoot)
-	if out == nil {
-		return "", errs
-	}
-	var doc struct {
-		HookSpecificOutput struct {
-			HookEventName     string `json:"hookEventName"`
-			AdditionalContext string `json:"additionalContext"`
-		} `json:"hookSpecificOutput"`
-	}
-	if err := json.Unmarshal(out, &doc); err != nil {
-		f.t.Fatalf("hook output %q: %v", out, err)
-	}
-	if doc.HookSpecificOutput.HookEventName != "SessionStart" {
-		f.t.Fatalf("hook output %q: wrong event", out)
-	}
-	ctx := doc.HookSpecificOutput.AdditionalContext
-	if n := units(ctx); n > contractLimit {
-		f.t.Fatalf("context is %d UTF-16 units, over %d", n, contractLimit)
-	}
-	return ctx, errs
+	return f.decode(out), errs
 }
 
 const (
@@ -251,7 +231,6 @@ func TestReferencesBudget(t *testing.T) {
 		path := filepath.Join(t.TempDir(), "r.md")
 		write(t, path, strings.Repeat("R", 100))
 		omitted := omittedRef(path)
-		// The omitted marker, a blank line, one skip marker filling the rest, the final LF.
 		skipPrefix := "[active reference skipped: not absolute: "
 		const blankLine, closing = 2, 1
 		line := strings.Repeat("y",

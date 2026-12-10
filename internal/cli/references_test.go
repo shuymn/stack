@@ -155,8 +155,10 @@ func TestSessionStartHooksWithDeclaration(t *testing.T) {
 		return r, string(data)
 	}
 	without, envWithout := firstHook()
-	if !strings.Contains(without.stdout, "STATE") {
-		t.Fatalf("first hook without a declaration = %+v", without)
+	if without.code != exitOK || without.stderr != "" ||
+		!strings.Contains(without.stdout, "STATE") ||
+		envWithout != envBefore+"export STACK_SESSION_ID='s1'\n" {
+		t.Fatalf("first hook without a declaration = %+v, env %q", without, envWithout)
 	}
 
 	ref := filepath.Join(t.TempDir(), "guide.md")

@@ -26,6 +26,6 @@ func TestReferenceLinesWindows(t *testing.T) {
 		{Path: `C:\home\h.md`},
 	}
 	if got := referenceLines(`C:\home`, []byte(declaration)); !slices.Equal(got, want) {
-		t.Fatalf("ReferenceLines =\n%q\nwant\n%q", got, want)
+		t.Fatalf("referenceLines =\n%q\nwant\n%q", got, want)
 	}
 }

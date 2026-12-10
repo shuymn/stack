@@ -12,8 +12,6 @@ import (
 	"github.com/shuymn/stack/internal/session"
 )
 
-// runSessionStart is `stack hook claude session-start`. It fails open: an undecodable payload or
-// any error prints nothing, and a broken config falls back to the defaults.
 func runSessionStart(ctx context.Context, env Env, _ invocation) error {
 	start := time.Now()
 	return runSessionHook(env, func(p session.Params) ([]byte, []error) {

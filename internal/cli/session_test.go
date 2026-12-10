@@ -9,7 +9,6 @@ import (
 	"testing"
 )
 
-// sessionStart pipes payload into `stack hook claude <sub>` with home and env.
 func sessionStart(t *testing.T, sub, home string, env map[string]string, payload string) result {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
@@ -42,7 +41,7 @@ func TestSessionStart(t *testing.T) {
 		t.Fatalf("env file = %q, %v", data, err)
 	}
 
-	r = sessionStart(t, "session-start", home, env, `{"session_id":"s1","source":"compact"}`)
+	r = sessionStart(t, "session-start", home, env, compactPayload)
 	var out struct {
 		HookSpecificOutput struct {
 			HookEventName     string `json:"hookEventName"`
@@ -110,7 +109,7 @@ func TestSessionStartItems(t *testing.T) {
 					"session-start",
 					home,
 					env,
-					`{"session_id":"s1","source":"compact"}`,
+					compactPayload,
 				)
 				var out struct {
 					HookSpecificOutput struct {
@@ -153,7 +152,7 @@ func TestRelativeKitRoot(t *testing.T) {
 	writeFile(t, filepath.Join(home, ".config", "stack", "kits", "demo", "state.md"),
 		[]byte("DEMO STATE\n"))
 	t.Chdir(t.TempDir())
-	r := sessionStart(t, "session-start", home, nil, `{"session_id":"s1","source":"compact"}`)
+	r := sessionStart(t, "session-start", home, nil, compactPayload)
 	if !strings.Contains(r.stdout, "DEMO STATE") {
 		t.Fatalf("compact from another dir = %+v", r)
 	}
