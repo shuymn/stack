@@ -35,6 +35,7 @@ func TestMain(m *testing.M) {
 //	add     adds each slug, ROUNDS times over
 //	cycle   adds then removes each slug, ROUNDS times over
 //	read    lists ROUNDS times; each list must contain every slug in SLUGS, without duplicates
+//	references prints References of the declaration file DECL, one %q-quoted Reference a line
 //	hold    takes the lock, prints "locked", and holds it until stdin closes or the process dies
 func helper(op string) int {
 	home, id := os.Getenv("HOME_DIR"), os.Getenv("ID")
@@ -74,6 +75,15 @@ func helper(op string) int {
 			if len(slices.Compact(slices.Sorted(slices.Values(got)))) != len(got) {
 				return fail(fmt.Errorf("read %q: duplicates", got))
 			}
+		}
+	case "references":
+		//nolint:gosec // G703: DECL is the test's own temp file.
+		data, err := os.ReadFile(os.Getenv("DECL"))
+		if err != nil {
+			return fail(err)
+		}
+		for _, r := range References(home, data, map[string]bool{}) {
+			_, _ = fmt.Printf("%q %q %q\n", r.Path, r.Body, r.Marker)
 		}
 	case "hold":
 		//nolint:gosec // G703: home is the test's own temp dir.
