@@ -134,7 +134,7 @@ func sameFiles(t *testing.T, before, after map[string]string) {
 	}
 }
 
-// C8: without a merge field or with empty kits, pass with empty context and no file touched.
+// AUD-1: without a merge field or with empty kits, pass with empty context and no file touched.
 func TestSilent(t *testing.T) {
 	existing := `{"merges":3,"state":"x","oid":"o"}` + "\n"
 	cases := []struct {
@@ -176,7 +176,7 @@ func TestSilent(t *testing.T) {
 	}
 }
 
-// C9: K merges since the last due line print one line and reset the count.
+// AUD-2: K merges since the last due line print one line and reset the count.
 // edit changes the kit state so that only the count condition can fire.
 func edit(t *testing.T, k Kit, oid string) {
 	t.Helper()
@@ -406,7 +406,7 @@ func twoAtOnce(t *testing.T, exe, home string, k Kit, round int) map[string]stri
 	return lines
 }
 
-// C10: a merge after the previous counted merge without a kit state change prints one line; the
+// AUD-3: a merge after the previous counted merge without a kit state change prints one line; the
 // first merge of a kit does not.
 func TestStateUnchanged(t *testing.T) {
 	cases := []struct {
@@ -475,7 +475,7 @@ func TestHash(t *testing.T) {
 	}
 }
 
-// C11: a corrupt or unwritable state file warns with one finding for that kit; the other kits
+// AUD-4: a corrupt or unwritable state file warns with one finding for that kit; the other kits
 // are still processed.
 func TestErrors(t *testing.T) {
 	for _, corrupt := range []string{

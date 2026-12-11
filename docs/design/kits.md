@@ -26,7 +26,7 @@ Files in a kit dir:
 | `attention/items.json` | the orchestrator | kit context, compact restore | [Attention items](#attention-items) |
 | `bin/board` | the orchestrator, optional | kit context, compact restore | [Kit context](#kit-context), [`compaction.md`](compaction.md#boards) |
 | `active-references.txt` | the orchestrator, optional | interpreted as a declaration by the second SessionStart hook only | [`compaction.md`](compaction.md#active-references) |
-| `audit-due.json` | `stack-audit-due` | `stack-audit-due` | [`core-stages.md` §4.7](core-stages.md#47-stack-audit-due-merged-extension) |
+| `audit-due.json` | `stack-audit-due` | `stack-audit-due` | [`audit-due.md`](audit-due.md#behaviour) |
 
 ## Opening and closing a kit
 
@@ -199,7 +199,7 @@ points here for the format.
 | Kit context (`kit open` stdout), compact restore, active-reference output | `stack` | the hiden skill checks `<orchestration-state>` after `kit open` in a handover session and `<orchestrator-attention-items path=…>` in a retrospective | [Kit context](#kit-context), [`compaction.md`](compaction.md) |
 | `active-references.txt` | the orchestrator | none | [`compaction.md`](compaction.md#active-references) |
 | `sessions/<id>.kits` | `stack kit open`, `stack kit close` | the ask-owner hook (presence only) and steward, both in `shuymn/dotfiles`; steward's caller lookup is best effort, and its instructions say how it reports the session it inspected or an unresolved caller | [Session kit list](#session-kit-list) |
-| The audit-due line | `stack-audit-due`, printed by `pr merge` | the orchestrator by instruction | [`core-stages.md` §4.7](core-stages.md#47-stack-audit-due-merged-extension) "The due line" |
+| The audit-due line | `stack-audit-due`, printed by `pr merge` | the orchestrator by instruction | [`audit-due.md`](audit-due.md#the-due-line) |
 | Steward request and report | the orchestrator; steward | — | `shuymn/dotfiles` (`agents/steward.md`, hiden) |
 | `~/.local/state/stack/cycle/` | the dotfiles cycle job | the dotfiles statusline | reserved in [`cli-config.md`](cli-config.md#file-locations); contract: `shuymn/dotfiles` `docs/stack-cycle.md` |
 

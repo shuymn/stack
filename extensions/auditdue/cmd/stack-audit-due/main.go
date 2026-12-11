@@ -1,5 +1,5 @@
 // Command stack-audit-due is the audit-due extension of the merged stage
-// (docs/design/core-stages.md §4.7). It reads the extension protocol request from stdin and
+// (docs/design/audit-due.md). It reads the extension protocol request from stdin and
 // writes one response to stdout; it never answers block.
 package main
 

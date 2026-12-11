@@ -44,7 +44,7 @@ Verdict per behaviour against R, U and S (§0.1). "Core" needs all three; one fa
 | Catastrophic `rm` (`internal/guard/rmroot.go:15-83`) | no | no: permission modes and sandboxing cover it | yes, but R fails | **Bundled hook** (`stack-guard`) |
 | Pencil Generate deny (`internal/guard/pencil.go:31-173`) | no: one owner's tool | no | no: owner decision, tool-specific | **Bundled hook** (`stack-guard`) |
 | `stack check public` (`internal/checkpub/checkpub.go:126-383`, `internal/cli/checkpublic.go:17-83`) | no: optional; secret scanners and hooks are alternatives | no | no: the private-term policy varies | **Extension** (`stack-public`) |
-| Local path / private term check of `pr merge --subject/--body` (`internal/merge/merge.go:133-150`) | no | no | no: same policy as `check public` | **Extension**: the outbound extensions listed in `[merge].message_checks`, run by `pr merge` (§4.2) |
+| Local path / private term check of `pr merge --subject/--body` (`internal/merge/merge.go:133-150`) | no | no | no: same policy as `check public` | **Extension**: the outbound extensions listed in `[merge].message_checks`, run by `pr merge` ([merge.md](merge.md#message-checks)) |
 | `[safety]` config table (`internal/config/config.go:52-57,80-84,160-163`) | no: only the moved checks read it | no | no | **Extension config** (`~/.config/stack/safety.toml`, [guard.md](guard.md#safetytoml)) |
 | `stack budget status` (`internal/budget/budget.go:60-262`) | no: display only, no program caller (§6) | no | no | **Removed** (§5.3) |
 
@@ -81,62 +81,8 @@ Moved to [extensions.md#request](extensions.md#request).
 
 ### 4.2 `stack pr merge` and the `merged` stage
 
-1. Steps 1–8 unchanged (`docs/design/phase2-core.md` §4.4), except that step 1 no longer scans `--subject`/`--body`
-   and no longer reads the private terms. `pr merge` still loads and validates `config.toml` after its arguments
-   and before any `gh` call, as v10 does on its way to the terms (`internal/cli/checkpublic.go:62`): a broken
-   `config.toml` exits 2 before `gh` with or without message flags, and that one load supplies
-   `[merge].message_checks` and `[stages].merged`. A broken private-terms file no longer refuses a merge without
-   message flags (v10 exited 2, `internal/cli/prmerge.go:68-71`); with message flags the terms are read only by a
-   message check that uses them (`stack-public` answers `block` on an unreadable file,
-   [public-check.md#private-terms](public-check.md#private-terms)).
-2. **Message checks, fail-closed.** `[merge].message_checks` (core config, default `[]`) lists the outbound
-   extensions the owner requires for a merge message. When `--subject` or `--body` is given (an empty value
-   included) and the list is not empty, after the repository top level is found (`internal/merge/merge.go:165`) and
-   before the first `gh` call, `pr merge` runs those extensions, in that order, as an `outbound` stage run: stage
-   `outbound`, its 120 s deadline, the request of [extensions.md#request](extensions.md#request) with `repo` that top level. It never reads
-   `[stages].outbound`, the selection for push hooks, CI and skills, where a missing or failing extension only warns
-   and an optional `jev-semantic` may sit. Every listed extension is required, and the merge is irreversible, so
-   `pr merge` exits 1 before any `gh` call when:
-   - the aggregate is `block`: stderr `stack pr merge: outbound blocked: <name>: <context>` per blocking result;
-   - a listed extension could not answer: it is missing (listed under `skipped`), not runnable, failed to start,
-     timed out, was left unstarted at the deadline, or answered invalid or oversized output (any result with a
-     non-empty `error`): stderr `stack pr merge: outbound could not check the message: <name>: <reason>`.
-
-   A valid `warn` or `pass` from each listed extension continues, each warn marker on stderr. With the default `[]`
-   nothing runs and the merge continues, so the checked merge works with zero extensions installed and the default
-   configuration (#30 acceptance 4); a merge without message flags never runs the checks. The owner's dotfiles
-   wiring (§7 PR 9) writes `message_checks = ["public"]`, which keeps v10's local-path and private-term check of
-   every merge message for the owner (#30 acceptance 5). v10 checked merge messages by default; v11 checks them
-   only when configured, as the consequence of acceptance 4.
-3. **After a verified merge.** `reportMerged` (`internal/merge/merge.go:236-251`) is the one success point: the
-   direct path reaches it from its read-back (`internal/merge/merge.go:230`), and the `--auto` path from
-   `judgeMerged` (`internal/merge/merge.go:389-400`) both while polling and in the final read-back after a stop
-   (`internal/merge/merge.go:299-317`). There `pr merge` prints `MERGED <H> <oid>` first, exactly as today, then
-   runs `[stages].merged`, unless the context is already cancelled (SIGINT/SIGTERM: the owner asked to stop; the
-   merge result stands and `merged` is not run). A stop by the `--auto` wait deadline is not a cancel: a success
-   found by the final read-back after it runs `merged`. The request reuses what `pr merge` verified: `repo` is the
-   top level it found, `merge` holds the PR, the checked head and the read-back's merge OID, and no further git or
-   `gh` call is made. `pr merge` first resolves the selected `merged` extensions on `PATH`; when the selection is empty or every
-   name is missing (not found on `PATH`) it does nothing more (no `.kits` read, no stage run), so stdout, stderr
-   and the exit code are byte-identical to today. When a name is found but not runnable (no execute permission, a
-   lookup error) and none is runnable, it prints that name's `warn` marker after the `MERGED` line without reading
-   `.kits` and exits 0, as the runner reports it at every stage (`internal/ext/ext.go:223`). Otherwise the stage's end is 10 s after it starts; the deadline is checked just before the kit lookup is called; the lookup retries the lock under a context whose deadline is the earlier of 1 s after the lock context is created and the
-   runner's deadline (a single lock attempt's own file I/O is not interrupted), and the `.kits` read and dir checks
-   after it are synchronous and not interrupted
-   (`internal/merge/merged.go:59-67`, `internal/kit/store.go:64-77,156-184`), and the window then holds the
-   request encoding, every extension and the reaping of their pipes: the runner gets a deadline that is that end less its pipe-reaping
-   allowance (`proc.DefaultWaitDelay`, 2 s, `internal/proc/proc.go:29`), which starts once the killed extension's own wait
-   returns (`internal/proc/proc.go:313-335`), so an extension that runs to the deadline and leaves a pipe open to a
-   grandchild is reaped about at the end, later by the kill and wait latency below. An extension not started by the deadline is left
-   unstarted with a `warn`. For each result that is not `pass` or has a non-empty `context`, print to stdout, after
-   the `MERGED` line, the `warn` marker `[extension <name>: warn: <reason>]` when it warned, then its trimmed
-   `context`. Exit 0 whatever the results, also when stdout is closed and those writes fail. The 10 s sets the stage's
-   deadlines, not the completion of its synchronous file I/O; printing its results follows it and is not counted. The bound
-   assumes that the caller reads `pr merge`'s stdout and stderr and that the session's `.kits` file is a regular
-   file; the operating system's kill and wait latency (milliseconds) is outside it. A manual
-   `stack run merged` keeps `stack run`'s request preparation (git discovery, up to 30 s,
-   `internal/ext/request.go:69`) outside the 10 s, as every `stack run` stage does.
-4. Refusals and "result unknown" outcomes never run `merged`.
+Moved to [merge.md](merge.md): [Steps](merge.md#steps), [Message checks](merge.md#message-checks) and
+[The `merged` stage at `pr merge`](merge.md#the-merged-stage-at-pr-merge).
 
 ### 4.3 `entry` at compaction
 
@@ -159,60 +105,15 @@ Moved to [guard.md#safetytoml](guard.md#safetytoml) and
 
 ### 4.7 `stack-audit-due` (merged extension)
 
-`extensions/auditdue`, binary `stack-audit-due`, deterministic, no model or network call, `status` always `pass`
-except on its own errors.
-
-- **Silent without a kit.** No `merge` field (a manual `stack run merged`) or empty `kits` → `pass`, empty context,
-  no file created or changed.
-- **State file** `<kit dir>/audit-due.json`, one per kit: `{"merges": <merges since the last due signal>,
-  "state": "<sha256 of the kit state at the previous counted merge>", "oid": "<last counted merge OID>"}`. Written
-  to a temp file in the kit dir and renamed, so it is always whole.
-- **Approximate counting, no lock.** One orchestrator per kit merges one PR at a time, the normal case. Two merges
-  on one kit at the same time may read the same count, so a due line may come one merge late or twice; the line is
-  advisory, and neither outcome loses a merge or corrupts the file.
-- **Kit state hash:** SHA-256 over, for `NORTH.md` then `state.md`, the file name, NUL, its bytes or `absent`,
-  NUL. Both files are the kit state the renderer shows (`internal/kit/render.go:35`) and the steward reads, so
-  editing either is a state update; a kit that keeps its essence in `NORTH.md` is judged the same way.
-- **Per kit in `kits` order, per merge, each kit on its own:** if `merge.oid` equals the stored `oid`, nothing
-  changes (a retry of the same merge does not count twice; only the previous OID is remembered). Otherwise
-  `n = merges + 1` and `h` = the current hash. Due when `n >= K` (reason `<n> merges since the last due signal`),
-  or else when the state file existed and `h` equals its `state` (reason
-  `merged without a state update since the previous merge`). Due → write `{0, h, oid}` and add the kit's due
-  line (below) with that reason; not due → write `{n, h, oid}`. The first merge of a kit (no
-  state file) starts the count at 1 and is never due by the second reason; with `K = 1` it is due by the first.
-- **K:** default 5; `~/.config/stack/audit-due.toml` `merges = <int >= 1>` overrides it; an invalid value →
-  `warn` and the default.
-- **Errors** (kit dir unreadable, state file unwritable or not valid JSON): `warn` with one finding naming the kit;
-  the other kits are still processed and their due lines still printed. A corrupt state file is replaced by a fresh
-  one, so its warn appears once.
-- **Output:** the response's `context` holds one due line per due kit, in `kits` order, and is empty when none is
-  due; `pr merge` prints it after the `MERGED` line (§4.2 step 3).
-- **The due line** `audit due (<reason>): run steward on kit <slug>` is the whole signal, and consumers match its
-  text, so changing it is a breaking change. It means that, by the rule above, the orchestration recorded in kit
-  `<slug>` is due an audit now. It is advisory: `stack` starts nothing on it. "steward" names the auditor of the
-  owner's setup; which agent runs, with what request and what report, belongs to that setup (§4.8).
-  - *Which kit (live merge):* `<slug>` and the `dir` the extension counted come from one entry of the request's
-    `kits`: a kit recorded in the merging session's `.kits` whose dir `<kit root>/<slug>` exists, under the
-    `[kit].root` of the config that `stack pr merge` run loaded, resolved as [`kits.md`](kits.md#kit)
-    states (`internal/cli/prmerge.go:73-92`, `internal/cli/run.go:281-307`).
-  - *How a consumer finds that dir:* it resolves the current config the same way, on the premise that `[kit].root`
-    is not edited from the start of `pr merge` until the consumer has resolved the dir. It does not reuse a dir seen
-    in earlier output (`kit open`, a compact restore), which may predate a root change, and never assumes the
-    default root; when no dir can be established, it reports the slug as unresolved instead of guessing.
-  - *Replay:* with `stack run merged --replay`, the request is the fixture's, so the line's slug names the
-    fixture's `kits` entry and its `dir`, not anything under the kit root.
-- **Best effort.** The reset is written before core accepts the response; if the stage deadline passes or stdout
-  is lost after that, the count restarts without a line shown. A `--replay` fixture is sent as is, so a fixture that
-  names a real kit's `dir` and a `merge` would change its state: replay fixtures use a throwaway kit directory.
+Moved to [audit-due.md](audit-due.md): [Behaviour](audit-due.md#behaviour) and
+[The due line](audit-due.md#the-due-line).
 
 ### 4.8 The audit itself (shuymn/dotfiles)
 
-`stack` owns only the due line (§4.7). How the owner's setup reacts to it (the auditor, its request, its report
-format and when it is started) is specified in `shuymn/dotfiles`, in the hiden skill and `agents/steward.md`.
+Moved to [audit-due.md#what-shuymndotfiles-owns](audit-due.md#what-shuymndotfiles-owns).
 
 ### 4.10 What v11 overrides in the phase designs
 
-- `docs/design/phase2-core.md`: §4.4 step 1 and C26's message clause (`[merge].message_checks`, §4.2).
 - `docs/design/phase3-cycle.md`: §3.1's tool list and §3.4 step 12.5 call `stack-public check`; I10 runs the real
   `stack-public` instead of `stack check public` (§7 PR 7). §3.3 replay and O6 pipe
   each call to `stack` and `stack-guard` at once; a recorded rule either denies is unchanged, otherwise the
@@ -229,22 +130,7 @@ Moved to [guard.md#decisions](guard.md#decisions).
 
 ### 5.2 Post-merge stage name and the audit-due contract
 
-- **Name `merged`.** It names the position (after the verified merge) the way `entry` and `outbound` do; it is the
-  name #28 suggests. Contract [extensions.md#stages](extensions.md#stages), §4.2.
-- **State file** `<kit>/audit-due.json` inside each kit (§4.7): the signal belongs to the kit, and the kit dir is
-  already the extension-visible place for kit state (`kits[].dir`).
-- **K = 5**, the issue's default.
-- **Kit state not updated, by content hash, not mtime.** A hash compares what the steward cares about (content);
-  mtime changes on saves without changes, on checkouts and syncs, and has filesystem-dependent resolution, so tests
-  would need sleeps. The files are small; hashing costs nothing measurable. Both `NORTH.md` and `state.md` are
-  hashed because both are the kit state (§4.7).
-- **Deviation from #28: the comparison point.** #28 asks whether `state.md` was updated since the last due signal;
-  this design compares with the previous counted merge instead. The orchestrator updates the state after each
-  merge (`dotfiles:home/dot_claude/skills/hiden/references/attention.md:15`), so two merges with no update between
-  them are the drift signal, while comparing with the last due signal goes silent for the rest of the K window
-  after one update (§8.4). The consequence: one update after a due signal, then a merge without an update, is due
-  at that merge although fewer than K merges passed.
-- **Counting is approximate** (§4.7): no lock, since the normal case is one orchestrator per kit.
+Moved to [audit-due.md#decisions](audit-due.md#decisions).
 
 ### 5.3 `budget status` and the byte threshold
 
@@ -340,27 +226,11 @@ Moved to [public-check.md#decisions](public-check.md#decisions).
 
 ### 8.3 The merge message check
 
-- Dropping it (callers run `stack-public` on the texts first): rejected; it loses behaviour silently, against #30
-  acceptance 5.
-- Running `stack-public` directly from `pr merge`: rejected; the core would know a named extension.
-- Gating the merge with `[stages].outbound`: rejected. That selection serves push hooks, CI and skills, where
-  missing extensions are skipped, and holds optional ones such as `jev-semantic`; making each of them required at
-  `pr merge` would refuse every merge message until all are installed, and dropping them from the default would
-  silence them for `stack run outbound`. A separate required list keeps both.
-- `message_checks` defaulting to `["public"]`: rejected; with no extension installed every merge message would be
-  refused, against #30 acceptance 4. The owner opts in through the dotfiles wiring.
-- Treating a missing or failing extension as `warn` at `pr merge`, as `stack run outbound` does: rejected; a
-  selected check that cannot run would let an irreversible merge publish the message unchecked.
+Moved to [merge.md#decisions](merge.md#decisions).
 
 ### 8.4 Audit-due detection
 
-- mtime instead of a hash: §5.2.
-- Comparing with the state at the last due signal (#28's text): rejected; after one update the rule would stay
-  silent for the rest of the K window, however many merges followed without an update.
-- A per-kit lock for an exact count: rejected; the line is advisory and one orchestrator per kit is the normal
-  case (§4.7).
-- An OID history or delivery acknowledgement: rejected; the previous OID covers retries of the same merge, and a
-  lost line costs one late audit.
+Moved to [audit-due.md#decisions](audit-due.md#decisions).
 
 ## 9. Acceptance Criteria
 
@@ -371,17 +241,17 @@ Moved to [public-check.md#decisions](public-check.md#decisions).
 | P1 | The architecture shall define every lifecycle stage in the core, each with one semantic, position, precedence, deadline and failure mode, and list every capability left out of core with the core condition it fails. | #30 acceptance 1 | [extensions.md](extensions.md#stages) stage table and `docs/architecture.md` §4 "Intentionally Not in Core" | read §4 against §1–§3 here |
 | P2 | Moved to [extensions.md](extensions.md#contract-checks) EXT-8. | | | |
 | P3 | When no extension is installed, the core shall provide every stage, session identity, kits and their restore, the checked merge and the raw-merge deny, and shall run no content check. | #30 acceptance 4 | no deny for a secret `Read`; deny for `gh pr merge`; `stack check public` unknown; a local path in outbound texts passes | `PATH` without `stack-*`, empty `HOME`: pipe a `Read .dev.vars` and a `gh pr merge 1` payload to the core hook; `stack run outbound --body-file` with a home path → pass with `skipped`; no `config.toml`, `pr merge --body <home path>` on a scratch PR → merged |
-| P4 | When `stack pr merge` verifies a merge and no `merged` extension is installed, its output and exit code shall be unchanged. | #28 acceptance 1 | stdout exactly `MERGED <H> <oid>`, stderr unchanged; exit 0 | merge a scratch-repo PR with `stack-audit-due` off `PATH`, without message flags |
-| P5 | While no kit is open in the session, the audit-due extension shall print nothing. | #28 acceptance 2 | stdout is only the `MERGED` line | ordinary session, scratch PR merge with the extension installed |
-| P6 | When a kit is open, its merges run one at a time, and the extension's state write and core's acceptance of its response succeed, the extension shall print exactly one due line on the merge that reaches K since the last due signal, or that follows the previous counted merge without a kit state update; otherwise nothing. | #28 acceptance 3, with the comparison point of §5.2 | `audit due (…): run steward on kit <slug>` after `MERGED` | `stack kit open demo`, merge two scratch PRs without touching the kit state → line after the second; edit `state.md`, merge → nothing |
+| P4 | Moved to [merge.md](merge.md#contract-checks) MRG-8. | | | |
+| P5 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-1. | | | |
+| P6 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-2 (count) and AUD-3 (state). | | | |
 | P7 | Moved to [guard.md](guard.md#contract-checks) GRD-8. | | | |
 | P8 | Moved to [guard.md](guard.md#contract-checks) GRD-9. | | | |
 | P9 | Moved to [public-check.md](public-check.md#contract-checks) PUB-4. | | | |
-| P10 | When `pr merge` gets `--subject` or `--body` and `[merge].message_checks` lists `public`, it shall merge only when `stack-public` answers without a hit, and refuse before any `gh` call otherwise. | #30 acceptance 5 | hit → exit 1, hit named, no `gh` call; `stack-public` missing → exit 1, `could not check`, no `gh` call | scratch PR: `--body` with a home path; then a clean `--body` → merged |
+| P10 | Moved to [merge.md](merge.md#contract-checks) MRG-9. | | | |
 | P11 | Moved to [kits.md](kits.md#contract-checks) KIT-3 (no size note) and [compaction.md](compaction.md#contract-checks) CMP-4 (the 9,500-unit budget). | | | |
 | P12 | Moved to [compaction.md](compaction.md#contract-checks) CMP-5. | | | |
 | P13 | Moved to [extensions.md](extensions.md#contract-checks) EXT-1. | | | |
-| P14 | When a due line appears after a live merge, its `<slug>` shall name the kit whose dir `<kit root>/<slug>`, under the `[kit].root` that merge loaded, the extension counted. | #28 acceptance (steward), §4.7 | the line's slug; `audit-due.json` written in that dir and nowhere else | with `stack-audit-due` installed and selected in `[stages].merged`, `[kit].root` set to a scratch dir, a fresh valid `STACK_SESSION_ID` that no live session uses, set for every command, and a test slug `demo` absent from the default root before starting (the authenticated home may stay): `stack kit open demo`, write `state.md`, then two scratch-PR merges with distinct merge OIDs and no state change → the second prints the line naming `demo`, and `<scratch root>/demo/audit-due.json` holds the second OID while the default root has no `demo`; the reaction to the line is accepted in `shuymn/dotfiles` (§4.8) |
+| P14 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-6. | | | |
 | P15 | Each stage shall fire at every call site of [extensions.md](extensions.md#stages), except where its deadline rule skips it. | #30 stage table | one request per call site in the stub's log | a logging stub selected at every stage and in `[merge].message_checks` in a temporary config: `kit open`, `/compact` (well inside the hook's time), `pr merge --body` and the merge itself on a scratch PR, `stack run cycle`, `stack run merged` |
 | P16 | Before PR 10 is installed, its wiring shall deny the four moved rules through `stack-guard` alone and check merge messages through `stack-public`. | #30 acceptance 5, §5.4 | `stack-guard (<rule>): ` denies; raw merge denied by `stack guard (raw-merge): `; `pr merge --body <home path>` refused by `public` before `gh` | an isolated Claude Code config with PR 10's `stack` build, the `stack-guard` entry and PR 9's `config.toml` (`message_checks = ["public"]`): the P7 checks and a scratch-PR merge with a home path in `--body` |
 
@@ -393,13 +263,13 @@ Moved to [public-check.md#decisions](public-check.md#decisions).
 | C2 | Moved to [extensions.md](extensions.md#contract-checks) EXT-2. | | |
 | C3 | Moved to [extensions.md](extensions.md#contract-checks) EXT-3. | | |
 | C4 | Moved to [compaction.md](compaction.md#contract-checks) CMP-5. | | |
-| C5 | When `pr merge` verifies a merge, it shall write the `MERGED` line before starting `merged` and exit 0 whatever the results. | `merge.TestMergedStage`, `merge.TestMergedStageDeadline` (fake gh, fake extension), `merge.TestMergedStageRunnerDeadline` (recording runner) | the test's stdout writer and the fake extension append to one ordered log, and the `MERGED` write precedes the extension's start; warn marker and context after the line; extension `block` → shown as warn, exit 0; direct path, `--auto` while polling, and `--auto` success found by the final read-back after the wait deadline; request `repo` and `merge` from the verified run with no extra git or gh call; a slow first extension → the next is not started after the deadline; a first extension that runs to the deadline and leaves a pipe open to a grandchild → the next is not started and, run in a window widened for a loaded machine, the stage returns within that window plus the pipe-reaping allowance (the results' printing follows); the runner's deadline is the stage's start plus 10 s less the pipe-reaping allowance; stdout closed → exit 0 |
-| C6 | If `pr merge` refuses or cannot confirm the merge, or is cancelled before its success point, it shall not run `merged`. | `merge.TestMergedStageNotRun` | refusal, unknown, cancel then success found by the final read-back: the fake extension's log is empty; cancel after `merged` started → the merge still reports success |
-| C7 | When no `merged` extension is installed, `pr merge` stdout, stderr and exit code shall be byte-identical to today, under the same `[merge].message_checks` configuration. | `merge.TestMergedNoExtension` | exact stdout, stderr and exit code, with `STACK_SESSION_ID` set, its `.kits` file present and its lock held by the test: the `.kits` file is not read and no lock note appears; a `merged` name found but not executable → `MERGED` line, then its warn marker, exit 0, `.kits` not read |
-| C8 | While the request has no `merge` field or `kits` is empty, `stack-audit-due` shall answer `pass` with empty context and write nothing. | `auditdue.TestSilent` | both branches separately: `pass`, `context` `""`, no file created, an existing `audit-due.json` byte-identical |
-| C9 | When K merges have been counted since the last due line, `stack-audit-due` shall print one due line and reset the count. | `auditdue.TestK` | the kit state changes before every merge, so only the count condition can fire; K from default and from `audit-due.toml`; `K = 1` → due on the first merge; invalid K → warn and default; two kits → separate counts and one line each in `kits` order; two processes on one kit at once → the file stays valid JSON and the count rises by one or two |
-| C10 | When a merge follows the previous counted merge with an unchanged kit state hash, `stack-audit-due` shall print one due line; the first merge of a kit shall not. | `auditdue.TestStateUnchanged` | K set above the merges made, so only the state condition can fire; `state.md` only, `NORTH.md` only, both; changed bytes → silent; same `oid` twice → counted once; first merge → silent |
-| C11 | If a kit's state file is corrupt or unwritable, `stack-audit-due` shall answer `warn` with one finding for that kit and still process the other kits. | `auditdue.TestErrors` | corrupt → replaced; the next run has no corrupt warn (it may still be due by the rules); one broken kit and one due kit → warn plus the due line of the other |
+| C5 | Moved to [merge.md](merge.md#contract-checks) MRG-6. | | |
+| C6 | Moved to [merge.md](merge.md#contract-checks) MRG-7. | | |
+| C7 | Moved to [merge.md](merge.md#contract-checks) MRG-8. | | |
+| C8 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-1. | | |
+| C9 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-2. | | |
+| C10 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-3. | | |
+| C11 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-4. | | |
 | C12 | Moved to [kits.md](kits.md#contract-checks) KIT-3; the removed-command clause: [cli-config.md](cli-config.md#contract-checks) CFG-7. | | |
 | C13 | Moved to [public-check.md](public-check.md#contract-checks) PUB-4. | | |
 | C14 | Moved to [public-check.md](public-check.md#contract-checks) PUB-5. | | |
@@ -407,7 +277,7 @@ Moved to [public-check.md#decisions](public-check.md#decisions).
 | C16 | Moved to [guard.md](guard.md#contract-checks) GRD-8. | | |
 | C17 | Moved to [guard.md](guard.md#contract-checks) GRD-9. | | |
 | C18 | Moved to [guard.md](guard.md#contract-checks) GRD-5. | | |
-| C19 | When `--subject` or `--body` is given and `[merge].message_checks` is not empty, `pr merge` shall run the listed extensions at `outbound` before any `gh` call and refuse unless each answered without `block` or error; it shall validate `config.toml` before any `gh` call in every case. | `merge.TestOutboundMessage`, `cli.TestPRMergeConfig` (real `stack-public` built in `TestMain`, fake gh) | no `config.toml` and no `stack-*` on `PATH`, `--body` with a home path → gh called, merged; explicit `message_checks = []` → gh called; `public` listed but not on `PATH` → exit 1, gh argv log empty; `public` listed, real binary, hit → exit 1, log empty; clean message → gh called; `[stages].outbound` naming a missing extension with `message_checks = []` → gh called; an extension that hangs past the deadline → exit 1, log empty; a valid `warn` continues; no message flag → checks not run; broken `config.toml` → exit 2, log empty, with and without message flags; broken private-terms file, no message flag → gh called |
+| C19 | Moved to [merge.md](merge.md#contract-checks) MRG-9. | | |
 | C20 | Core shall not import or name any content check. | `depguard` + `cli.TestCommands` | `check public` absent from usage; `internal/publictext` gone; `go list -deps ./cmd/stack` has no `tdewolff`; `extensions/` other than `guard` still denied `internal/`; P3's zero-extension checks |
 | C21 | Improve shall publish only after `stack-public check` passes on the pinned OID and fixed texts. | phase 3 I10 (`improve.TestPublicCheck` with the real `stack-public` built in `TestMain`) | I10's existing assertions with `stack-public`; `stack-public` absent from `PATH` → `failed:check`, and the fake Codex, `git push` and `gh pr create` logs are empty |
 

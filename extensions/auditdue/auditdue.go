@@ -1,5 +1,5 @@
 // Package auditdue is the stack-audit-due extension of the merged stage
-// (docs/design/core-stages.md §4.7). For each open kit it counts merges in <kit dir>/audit-due.json
+// (docs/design/audit-due.md). For each open kit it counts merges in <kit dir>/audit-due.json
 // and prints a due line when K merges passed since the last one, or when a merge follows the
 // previous counted merge without a kit state update. It is deterministic and makes no model or
 // network call; counting is approximate by design (no lock).
@@ -35,7 +35,7 @@ const (
 )
 
 const (
-	// DefaultK is the number of merges after which a kit is due (§5.2).
+	// DefaultK is the number of merges after which a kit is due (docs/design/audit-due.md).
 	DefaultK = 5
 	// StateFile is the per-kit state file name.
 	StateFile = "audit-due.json"
@@ -44,7 +44,7 @@ const (
 	absent    = "absent"
 )
 
-// stateFiles are the kit state files hashed, in order (§4.7).
+// stateFiles are the kit state files hashed, in order (docs/design/audit-due.md).
 var stateFiles = []string{"NORTH.md", "state.md"}
 
 // Kit is one entry of the request's kits.
@@ -171,7 +171,8 @@ func limit(home string) (int, *Finding) {
 	return int(n), nil
 }
 
-// count applies §4.7 to one kit and returns its due line ("" when not due) and its findings.
+// count applies the rule of docs/design/audit-due.md to one kit and returns its due line ("" when
+// not due) and its findings.
 func count(kit Kit, oid string, k int) (string, []Finding) {
 	finding := func(format string, a ...any) Finding {
 		return Finding{

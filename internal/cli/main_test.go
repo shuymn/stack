@@ -15,7 +15,7 @@ import (
 )
 
 // builtPublic is the real stack-public that TestMain builds, alone in its directory, for the
-// [merge].message_checks tests (C19); builtErr is why it could not be built.
+// [merge].message_checks tests (MRG-9); builtErr is why it could not be built.
 var builtPublic, builtErr = "", error(nil)
 
 // TestMain serves the lock-holder re-exec of the kit tests and the fake executables, builds

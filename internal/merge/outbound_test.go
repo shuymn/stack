@@ -56,7 +56,7 @@ func (f *checksFixture) calls(t *testing.T, name string) []proctest.Call {
 	return proctest.Calls(t, f.fakes[name])
 }
 
-// TestOutboundMessage is C19 in the merge package: with --subject or --body and a non-empty
+// TestOutboundMessage is MRG-9 in the merge package: with --subject or --body and a non-empty
 // [merge].message_checks, the listed extensions run as one outbound stage run before the first gh
 // call, and the merge is refused unless each answered without a block or an error.
 func TestOutboundMessage(t *testing.T) {

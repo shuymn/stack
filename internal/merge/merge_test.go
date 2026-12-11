@@ -835,7 +835,7 @@ func TestStopDuringMerge(t *testing.T) {
 	}
 }
 
-// TestMergeCheck covers C25: absent passes, not runnable and non-zero refuse, each separately.
+// TestMergeCheck covers MRG-3: absent passes, not runnable and non-zero refuse, each separately.
 func TestMergeCheck(t *testing.T) {
 	t.Parallel()
 	install := func(exit int) func(t *testing.T, dir string) {
