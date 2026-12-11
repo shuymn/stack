@@ -301,8 +301,9 @@ checks, push) run only in this run's worktree; the repository-level operations (
 9. **Pull request.** `gh pr create --repo github.com/<slug> --base <default> --head improve/<W> --title <title>
    --body-file -` with the checked bytes on stdin; the step is 60 s or the time left after the reserve, whichever
    is shorter, and create's timeout is at most half of it, so that the
-   read is meant to have time. Then one read, made once per run whatever create returned, if time is still left
-   after the reserve (otherwise the result is handled as ambiguous, item 10):
+   read is meant to have time. Then one read, made once per run whatever create returned, if the shared step
+   still has time left when create returns (otherwise the read counts as failed and the result is handled as
+   ambiguous, item 10):
    `gh api 'repos/<slug>/pulls?state=all&head=<owner>:improve/<W>&per_page=100'`. The outcome is `pr <url>`
    (the URL in `context`; the answer follows the status rule of [Result checks](#result-checks)) only when
    exactly one pull request in that answer has
@@ -345,7 +346,7 @@ stamp and the response.
   that ends early leaves its unused time to Codex, and a slow preparation can leave Codex very little.
 - **Push and pull request:** the push needs 2 min left after the reserve, else `failed:deadline`; its timeout aims
   to leave the pull request one 60 s step, but that step is recomputed from the time actually left, so a slow push
-  can shorten it. Create's timeout is at most half of it; the read starts only if time is left when create returns.
+  can shorten it. Create's timeout is at most half of it; the read starts only if the shared step still has time left when create returns.
 
 ## Response
 

@@ -17,12 +17,12 @@ Three names, three things:
   statusline shows them.
 - **Cycle stage:** `stack run cycle`, the core stage the job calls. It works on every OS.
 - **Cycle extensions:** `stack-observe` and `stack-improve` (this doc), and `stack-jev-classify`
-  ([`phase4-jev.md`](phase4-jev.md) §3.2).
+  ([`jev-classify.md`](jev-classify.md#cycle-wiring-expectation)).
 
 The job runs from the checkout of the repository improve may change and makes one `stack run cycle --ext <name>`
 call per extension: observe, then `jev-classify`, then improve, the last two only after observe's call is valid and
 wrote a fresh `observe/latest.json`. `jev-classify`'s outcome never decides the run's validity
-([`phase4-jev.md`](phase4-jev.md) C17). What the job relies on from this repository:
+([`jev-classify.md`](jev-classify.md#contract-checks) CLS-11). What the job relies on from this repository:
 
 - `stack run cycle --ext <name>` runs only the named extension, so `[stages].cycle` is not read by the job, and
   gives each call a 30-min stage of its own. It prints one aggregate on stdout; an extension not found on `PATH` is
