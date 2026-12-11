@@ -24,25 +24,50 @@ with the live packing:
 ## `jev-calibrate`
 
 `jev-calibrate [--ext semantic|classify] [--fixtures DIR] [--table FILE]`, run by the owner from the repository root
-with the [key](jev.md#key); it is not a stage binary. `--ext` defaults to `semantic`; the fixtures default to
-`fixtures/jev/<ext>` and the table to `extensions/jev/<ext>/cutoffs.json`.
+with the [key](jev.md#key); it is not a stage binary.
 
-- It builds each `cal` case's synthetic repository and requests with the extension's own builders and sends each
-  planned body through the live transport 3 times. It writes the first answer (or status) to `records` and all three
-  scores to `samples` (`null` for an attempt with no score, a question a valid answer leaves out included), then
-  refits and writes the cutoff table.
-- It refreshes `expect` and `want` of the `cal` fixtures (matched exactly) and never rewrites a `fixed` fixture,
-  whose records are written by hand so a live answer cannot erase the scenario it checks.
-- Each attempt adds a [ledger](jev.md#usage-ledger) line with extension `jev-calibrate`.
-- Exit codes: 0 on success; 1 on a failure, including a first attempt with no replayable outcome (for example a
-  timeout before headers), when it writes no fixture and no table and asks for a rerun; 2 on a usage error, an
-  unknown extension, an unknown home directory, or a missing or unusable key.
+**Flags.** `--ext` defaults to `semantic`; the fixtures default to `fixtures/jev/<ext>` and the table to
+`extensions/jev/<ext>/cutoffs.json`. Positional arguments are ignored, so `jev-calibrate classify` calibrates
+semantic: it sends the semantic corpus and rewrites the semantic fixtures and table. `-h` or `--help` prints the
+flags and exits 2. No test guards the positional-argument behaviour; `TestRunBadFlag` checks an unknown flag.
+
+**What it sends.** Each `cal` case's synthetic requests, built with the extension's own builders, through the live
+transport 3 times per planned body, whether or not the decision it calibrates ships enabled. Fixed fixtures are
+loaded (a malformed one fails before any request) and never sent.
+
+**Clocks.**
+
+- Each attempt has its own 1 min timeout. A semantic fixture's git preparation is bounded at 2 min, and each git
+  call that builds a classify fixture's repository at 1 min.
+- Classify fixtures run through the runtime path, so each pass through a fixture also has classify's own budget and
+  work deadline ([`jev.md`](jev.md#budgets)): the 3 attempts of a body share that work deadline, and an attempt
+  that reaches the transport after it sends nothing and adds no ledger line. No test guards all three sends under
+  classify's deadline.
+- Each attempt that is sent adds a [ledger](jev.md#usage-ledger) line with extension `jev-calibrate`.
+
+**Writes.**
+
+- It writes the first answer (or status) of each body to `records` and all three scores to `samples` (`null` for an
+  attempt with no score, a question a valid answer leaves out included), refits, refreshes `expect` and `want` of the
+  `cal` fixtures (matched exactly), writes the fixtures, then writes the cutoff table.
+- It never rewrites a `fixed` fixture, whose records are written by hand so a live answer cannot erase the scenario
+  it checks.
+- When the first attempt of any body has no replayable outcome (for example a timeout before headers), it writes no
+  fixture and no table, leaves them byte for byte, and asks for a rerun.
+- The fixtures are written before the table, so a failure writing the table can leave refreshed fixtures beside the
+  old table; rerun it.
+
+**Exit codes.** 0 on success; 1 on a failure, the rerun case included; 2 on a flag error or `--help`, an unknown
+extension, an unknown home directory, or a missing or unusable key.
 
 Each run reports, per decision, the cutoff and the baseline without a margin (the lowest of 0.50–0.99 with plain
 score ≥ t) with their `fit` and `heldout` counts, the margin-test result (`REVIEW` when no cutoff passes it), and the
-cases whose decision flips across the 3 calls, by language, at the fitted cutoff or, when none passes, at the
-baseline if there is one. Samples within ±0.05 of the cutoff are listed as unstable. For classify it also prints the
-per-case held-out duplicate outcomes (CAL-3).
+samples within ±0.05 of the cutoff as unstable. The cases whose decision flips across the 3 calls, by language, are
+printed:
+
+- for semantic, at the fitted cutoff or, when none passes, at the baseline if there is one;
+- for classify, only when a cutoff fits. Classify also prints the per-case held-out duplicate outcomes (CAL-3): at
+  the fitted cutoff, or the raw scores labelled as scores when no cutoff fits.
 
 ## Cutoff rule
 
@@ -140,8 +165,8 @@ when it corrects (`correction` or `drift`), a duplicate label `duplicate` or `ne
 
 **Held-out fixtures.** A held-out fixture is inspected as a whole once any of its cases is (its scores, records or
 texts read to diagnose a decision, beyond the figures and unstable lines every run reports): its items share `kind_`
-bodies and one split, so it moves to `fit` whole. The classify fixtures are `fit-a`, `fit-b`, `fit-c` (a former
-held-out fixture, moved to `fit` whole after its duplicate scores were inspected) and `heldout-b`.
+bodies and one split, so it moves to `fit` whole. The classify fixtures are `fit-a`, `fit-b`, `fit-c` and
+`heldout-b`.
 
 `heldout-b` is one fresh week of exactly the `heldout` counts above:
 
@@ -240,8 +265,8 @@ planned.
 - The disabled check keeps every candidate in the report, which is what the purpose needs.
 - Those two cases have been inspected, so `heldout-b` cannot validate a revision: its `heldout` split and the table's
   figures record the shipped calibration. Before the next duplicate-check revision is developed, the whole fixture
-  moves to `fit` (split and name) and a fresh week is reserved for validation; that move also needs the corpus check
-  to allow `multi` and `partial` cases in `fit`, which it now allows in `heldout` only.
+  moves to `fit` (split and name) and a fresh week is reserved for validation. The corpus check
+  allows `multi` and `partial` cases only in `heldout`.
 - Revisit when real reports show that triage is a burden and that known duplicates make up much of it, or when
   indexes grow past what the owner checks by eye. One option is one `noul` question per index line: it must still
   establish that every required rule has a covering line, keeping the `multi` and `partial` distinction, and weigh
@@ -298,11 +323,11 @@ pass or fail, never transcript figures.
 
 | ID | Claim (EARS) | Tests |
 |---|---|---|
-| CAL-1 | Calibration shall apply the [cutoff rule](#cutoff-rule), eligibility, [corpus rules](#corpus-rules) and reporting with one cutoff rule for every decision; changing only held-out scores shall leave the fitted cutoff unchanged and may disable the decision; for classify it shall check the corpus counts, splits, groups, languages, held-out `dup_kind` and `undo` quotas and held-out pairs, record `kind_` bodies and the `dup_` union, fill the end-to-end score for each combination of the two own gates as [Activation](#activation) states, and enable qualification exactly when it passes its own gate and the scored list meets its target or a matching owner acceptance holds, comparing figures by value. When built, the router shall count distinct kits by ground truth and score wrong choices under the false-positive and recall rules. | `extensions/internal/jev.TestCutoff`, `extensions/internal/jev.TestCorpus`, `extensions/jev/calibrate.TestReport`, `extensions/jev/calibrate.TestClassifyCorpus`, `extensions/jev/calibrate.TestClassify`; router samples `provisional` |
+| CAL-1 | Calibration shall apply the [cutoff rule](#cutoff-rule), eligibility and reporting with one cutoff rule for every decision, and check the structural [corpus rules](#corpus-rules); changing only held-out scores shall leave the fitted cutoff unchanged and may disable the decision; for classify it shall check the corpus counts, splits, groups, languages, held-out `dup_kind` and `undo` quotas and held-out pairs, record `kind_` bodies and the `dup_` union, fill the end-to-end score for each combination of the two own gates as [Activation](#activation) states, and enable qualification exactly when it passes its own gate and the scored list meets its target or a matching owner acceptance holds, comparing figures by value; if the first attempt of a body has no replayable outcome, then it shall ask for a rerun and leave every fixture and the table byte for byte. When built, the router shall count distinct kits by ground truth and score wrong choices under the false-positive and recall rules. | `extensions/internal/jev.TestCutoff`, `extensions/internal/jev.TestCorpus`, `extensions/jev/calibrate.TestReport`, `extensions/jev/calibrate.TestClassifyCorpus`, `extensions/jev/calibrate.TestClassify`, `extensions/jev/calibrate.TestRecalibrateFailure` (semantic); `manual` for the reviewer procedures (labels and `why` against the definitions, paraphrases and shared rules in one split, held-out rules distinct from `fit`, no reused index line or corrected object, the freeze before scoring); router samples `provisional` |
 | CAL-2 | Every answer record and cutoff table shall name the pin, every status record shall match a rebuilt body hash, and cutoffs refitted from `samples` shall equal the committed ones (for classify, every body replay sends has a record of the rebuilt union, and the end-to-end figures and enabled bits are the refit); if the cutoff table is a placeholder or a calibration case is pending, then the check shall fail under `CI=true` and skip locally, naming the calibration command. | `extensions/internal/jev.TestFixturesPinned`, `extensions/internal/jev.TestClassifyFixturesPinned` (records, pin, refit); `extensions/internal/jev.TestCalibrationGate` (placeholder and pending) |
 | CAL-3 | In every change that can alter a recorded request or a shipped decision (a question, a corpus, the pin, packing, request building, the cutoff rule or activation), the owner shall run `jev-calibrate`, check that the committed cutoffs equal its output, read the unstable list, and for classify read the per-case held-out duplicate outcomes (each held-out correcting item's ID, expected label, `dup_kind` and `undo`, and its three attempts' outcomes at the fitted cutoff, `duplicate`, `new` or `missing`, or its three scores labelled as scores when no cutoff fits) only after the corpus freeze. | `manual` |
 | CAL-4 | The owner shall run the semantic caller on scratch PRs: one deleting an assertion → `warn`; a clean change → `pass`; one whose base gained a test after the branch point → no finding that the test was deleted. | `manual` |
 | CAL-5 | When the router is built, the owner shall check `kit open` on a kit whose state is reviewing a PR → a pointer to `review.md`, and `/compact` → the pointer restored when room is left. | `provisional` |
-| CAL-6 | After a real observe run with T3 and Claude replies, the owner shall run `stack run cycle --ext jev-classify` and pass it when `complete` is true, or false only with its cause shown, and elapsed time is within classify's budget; coverage gaps (`sources`, unresolved, lookup `unassessed`) are checked against their causes, not counted as failures. Before opening the report, the owner labels a random sample by hand (kind, and duplicate against the index for correcting ones), then compares it with the report per label with its support (support under 10 stated as such), and checks each unresolved, unassessed and duplicate outcome in the sample against its source. | `manual` |
-| CAL-7 | The owner shall run each built extension at its stage with `TYPESAFE_API_KEY=invalid` → `warn` 401, and with the network off → unassessed. | `manual` |
+| CAL-6 | After a real observe run with T3 and Claude replies, the owner shall run `stack run cycle --ext jev-classify` and pass it when `complete` is true, or false only with its cause shown, and elapsed time is within classify's budget; coverage gaps (`sources`, unresolved, lookup `unassessed`) are checked against their causes, not counted as failures. Before opening the report, the owner draws 40 items at random and labels them by hand (kind, and duplicate against the index for correcting ones), then compares them with the report per label with its support (support under 10 stated as such), and checks each unresolved, unassessed and duplicate outcome in the sample against its source. | `manual` |
+| CAL-7 | The owner shall run each built extension at its stage with `TYPESAFE_API_KEY=invalid` and an input that sends a request (semantic: a range whose diff has files, with a decision enabled; classify: a fresh observe file with an owner reply and qualification enabled) → `warn` 401, and the same with the network off → unassessed; an empty range or an empty week sends nothing and checks neither. | `manual` (injected failures are automated in JEV-2 and CLS-10) |
 | CAL-8 | After a week, the owner shall read the ledger's totals, unknown usage and `max_tokens_exceeded` count, and its coverage against the number of runs counted from each stage's own output (the cycle log, hook runs), since a run with no attempt writes no ledger line. | `manual` |

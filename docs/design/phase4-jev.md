@@ -98,7 +98,7 @@ Moved to [jev.md#contract-checks](jev.md#contract-checks),
 ## 7. Test plan
 
 Moved to [jev.md#contract-checks](jev.md#contract-checks) (CI) and
-[jev-calibration.md#owner-checks](jev-calibration.md#owner-checks): O1 → CAL-3, O2 → CAL-4, O3 → CAL-5, O4 → CAL-6,
+[jev-calibration.md#contract-checks](jev-calibration.md#contract-checks): O1 → CAL-3, O2 → CAL-4, O3 → CAL-5, O4 → CAL-6,
 O5 → CAL-7, O6 → CAL-8; the Windows report-replacement check → [jev-classify.md](jev-classify.md#contract-checks)
 CLS-12.
 
