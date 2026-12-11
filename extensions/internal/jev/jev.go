@@ -1,4 +1,4 @@
-// Package jev is the shared client of the Jev extensions (docs/design/phase4-jev.md §3.3):
+// Package jev is the shared client of the Jev extensions (docs/design/jev.md):
 // transport and answer validation, packing, replay records, the usage ledger, the protocol
 // response and the cutoff math. State building stays with each extension.
 package jev
@@ -9,13 +9,13 @@ import (
 	"time"
 )
 
-// Pin is the only model the extensions send; no configuration overrides it (§3.5).
+// Pin is the only model the extensions send; no configuration overrides it (jev.md#pinned-model).
 const Pin = "jev-1.14.0"
 
-// KeyEnv names the variable whose non-empty value opts an extension in (§3.1).
+// KeyEnv names the variable whose non-empty value opts an extension in (jev.md#key).
 const KeyEnv = "TYPESAFE_API_KEY"
 
-// Provider limits that shape batches (§3.1).
+// Provider limits that shape batches (jev.md#batching).
 const (
 	// StateBudget bounds a request's encoded state: the fixed fields plus its units.
 	StateBudget = 48 << 10
@@ -29,7 +29,7 @@ const (
 	InFlight = 4
 )
 
-// Child process bounds inside a work deadline (§3.1).
+// Child process bounds inside a work deadline (jev.md#budgets).
 const (
 	// PipeWait is how long a child's pipes may outlive it.
 	PipeWait = 200 * time.Millisecond

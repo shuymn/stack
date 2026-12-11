@@ -1,5 +1,5 @@
 // Command jev-calibrate records live Jev answers into fixtures/jev/<ext> and refits that
-// extension's cutoffs (docs/design/phase4-jev.md §3.5); --ext picks semantic (the default) or
+// extension's cutoffs (docs/design/jev-calibration.md); --ext picks semantic (the default) or
 // classify. Run it from the repository
 // root with the key (TYPESAFE_API_KEY or the key file); it is not a stage binary. Each planned
 // body is sent three times.

@@ -8,7 +8,7 @@ import (
 	"github.com/shuymn/stack/extensions/internal/jev"
 )
 
-// Decision names in the cutoff table (§3.5).
+// Decision names in the cutoff table (jev-calibration.md).
 const (
 	Qualification = "qualification"
 	Duplicate     = "duplicate"

@@ -16,7 +16,7 @@ func cases(prefix string, truth bool, scores ...float64) []Sample {
 	return s
 }
 
-//nolint:gocyclo,maintidx // one subtest per claim of C10
+//nolint:gocyclo,maintidx // one subtest per claim of CAL-1
 func TestCutoff(t *testing.T) {
 	fit := slices.Concat(
 		cases("pos", true, 0.95, 0.9, 0.85, 0.8, 0.75, 0.6),

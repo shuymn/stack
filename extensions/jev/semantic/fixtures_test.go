@@ -61,7 +61,8 @@ func (sf semFixture) name() string {
 	return filepath.Base(filepath.Dir(sf.path)) + "/" + filepath.Base(sf.path)
 }
 
-// fixed reports a fixture matched by the §3.5 fixed rule rather than exactly.
+// fixed reports a fixture matched by the rule of jev-calibration.md#fixed-fixtures rather than
+// exactly.
 func (sf semFixture) fixed() bool { return filepath.Base(filepath.Dir(sf.path)) == "fixed" }
 
 // matchWant compares an extension result with the fixture's want: for a fixed fixture the
@@ -104,8 +105,9 @@ func matchWant(sf semFixture, status, context string, findings []jev.Finding) er
 
 // replay runs `stack run outbound --ext jev-semantic --replay <fixture>` in the fixture's
 // repository and returns the single result. A fixed fixture runs the test build with the
-// injected test cutoffs, a cal fixture the build with the committed cutoffs (§3.5). Replay
-// writes nothing under the home directory, not even a ledger line.
+// injected test cutoffs, a cal fixture the build with the committed cutoffs
+// (jev-calibration.md#fixed-fixtures). Replay writes nothing under the home directory, not even a
+// ledger line.
 func replay(t *testing.T, sf semFixture, path string, r *gittest.Repo, extra []string) (
 	runResult, string, string, []jev.Finding,
 ) {
@@ -331,7 +333,7 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
-// TestManyBatches is C4's many-batch case: a PR packed into many requests, each a hit, gives a
+// TestManyBatches is JEV-4's many-batch case: a PR packed into many requests, each a hit, gives a
 // result core accepts as the extension's own.
 func TestManyBatches(t *testing.T) {
 	needBuilt(t)

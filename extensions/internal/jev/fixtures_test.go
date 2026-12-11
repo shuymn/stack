@@ -22,7 +22,7 @@ const (
 	semanticTable    = "../../jev/semantic/cutoffs.json"
 )
 
-// TestFixturesPinned is C11: records and the cutoff table name the pin, records match rebuilt
+// TestFixturesPinned is CAL-2: records and the cutoff table name the pin, records match rebuilt
 // bodies, the committed cutoffs are the refit of the recorded samples, and the body keys depend
 // on the input and the pin only.
 func TestFixturesPinned(t *testing.T) {
@@ -271,10 +271,11 @@ func (m starts) add(t *testing.T, path string, repo json.RawMessage, l semantic.
 // corpusCount is one decision's cal cases of one split and class.
 type corpusCount struct{ en, ja, hard int }
 
-// TestCorpus is §3.5's corpus: per decision at least 12 positive and 12 negative fit cases and
-// exactly 8 + 8 heldout ones, each class balanced between Japanese and English (heldout exactly
-// 4 + 4, fit to within one) and at least 40% hard; every group of translations or near-duplicates
-// in one split, and no file edited from the same starting content in both splits.
+// TestCorpus is the corpus rule of jev-calibration.md: per decision at least 12 positive and 12
+// negative fit cases and exactly 8 + 8 heldout ones, each class balanced between Japanese and
+// English (heldout exactly 4 + 4, fit to within one) and at least 40% hard; every group of
+// translations or near-duplicates in one split, and no file edited from the same starting content
+// in both splits.
 func TestCorpus(t *testing.T) {
 	paths, err := filepath.Glob(filepath.Join(semanticFixtures, "cal", "*.json"))
 	if err != nil {

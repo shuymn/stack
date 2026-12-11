@@ -318,9 +318,9 @@ func readTable(t *testing.T, dir string) jev.Table {
 	return tb
 }
 
-// TestClassifyCorpus is C10's corpus check: the shipped corpus meets every count, and a corpus one
-// case short in each count, off its heldout dup_kind, undo or pair quotas, with a dup_kind off its
-// dup or hard label, or with a split-spanning group, fails.
+// TestClassifyCorpus is CAL-1's corpus check: the shipped corpus meets every count, and a corpus
+// one case short in each count, off its heldout dup_kind, undo or pair quotas, with a dup_kind off
+// its dup or hard label, or with a split-spanning group, fails.
 //
 //nolint:gocyclo,maintidx // one mutation per corpus rule
 func TestClassifyCorpus(t *testing.T) {
@@ -554,7 +554,7 @@ func TestClassifyCorpus(t *testing.T) {
 	}
 }
 
-// TestClassify is C10 for classify, against a fake endpoint that answers by label.
+// TestClassify is CAL-1 for classify, against a fake endpoint that answers by label.
 //
 //nolint:gocyclo,maintidx // one run, then each of its effects checked in turn
 func TestClassify(t *testing.T) {
@@ -1062,7 +1062,7 @@ func TestClassify(t *testing.T) {
 			e.FN != 2 || e.Support != 8 {
 			t.Fatalf("duplicate %+v e2e %+v\n%s", d, e, out)
 		}
-		// O1's per-case lines: ID, expected label, category, undo and three attempt outcomes.
+		// CAL-3's per-case lines: ID, expected label, category, undo and three attempt outcomes.
 		attempts := func(xs ...string) string { return strings.Join(xs, ", ") + "\n" }
 		dupY, dupN := classify.DupDuplicate, classify.DupNew
 		for _, line := range []string{

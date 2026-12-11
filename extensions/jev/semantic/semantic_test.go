@@ -159,7 +159,7 @@ func TestNothingToAsk(t *testing.T) {
 	}
 }
 
-// stateRepo has two files whose diff exercises the config variants of C6: a blank context line
+// stateRepo has two files whose diff exercises the config variants of JEV-6: a blank context line
 // (suppressBlankEmpty), a block whose hunk slides (indentHeuristic, git's own t4061 case), two
 // files (orderFile) and a subdirectory (relative).
 func stateRepo(t *testing.T) *gittest.Repo {
@@ -192,7 +192,7 @@ func hashes(t *testing.T, g Git, texts Texts) []string {
 	return hs
 }
 
-//nolint:gocyclo,maintidx // one subtest per claim of C6
+//nolint:gocyclo,maintidx // one subtest per claim of JEV-6
 func TestState(t *testing.T) {
 	texts := Texts{Title: "feat: add b", Body: "Adds b.", Branch: "feat/b"}
 
@@ -543,7 +543,7 @@ func TestBudget(t *testing.T) {
 		func(t *testing.T) {
 			srv, hits := countingServer(t, http.StatusOK, nil)
 			// The fake git sleeps past the deadline and leaves a grandchild holding its pipes, so a
-			// pipe wait longer than §3.1's would miss the budget.
+			// pipe wait longer than jev.md#budgets states would miss the budget.
 			git := proctest.Install(t, "git", proctest.Scenario{Responses: []proctest.Response{
 				{Sleep: 30 * time.Second, Grandchild: 30 * time.Second},
 			}})
@@ -626,7 +626,7 @@ func TestReserve(t *testing.T) {
 }
 
 // TestPartialAnswer: a valid answer beside a null one keeps its finding and adds a jev-error
-// for the null one (a clarification of §3.1: answers are checked one by one).
+// for the null one (a clarification of jev.md#request-handling: answers are checked one by one).
 func TestPartialAnswer(t *testing.T) {
 	units := []jev.Unit{{Name: "a_test.go", Text: "-x\n"}}
 	plan := jev.Plan{Whole: true, Batches: []jev.Batch{{

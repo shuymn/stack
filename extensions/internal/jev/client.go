@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// Class is how a request ended (§3.1).
+// Class is how a request ended (jev.md#request-handling).
 type Class int
 
 // Classes of outcomes.
@@ -247,10 +247,10 @@ type answerJSON struct {
 	Probabilities map[string]*float64 `json:"probabilities"`
 }
 
-// Validate checks a 200 body against the questions asked. A body that is not the §2 envelope or
-// names another model is persistent; otherwise each question's answer is checked alone: a valid
-// one is kept, a missing, wrongly typed or out-of-range one goes to Invalid with its cause. Usage
-// is kept whenever it parses, with an absent count unknown.
+// Validate checks a 200 body against the questions asked. A body that is not the envelope of
+// jev.md#backend-facts or names another model is persistent; otherwise each question's answer is
+// checked alone: a valid one is kept, a missing, wrongly typed or out-of-range one goes to Invalid
+// with its cause. Usage is kept whenever it parses, with an absent count unknown.
 func Validate(body []byte, qs []Question) Outcome {
 	var doc struct {
 		Model   *string                    `json:"model"`

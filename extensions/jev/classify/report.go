@@ -50,7 +50,7 @@ const maxCandidates = 10
 
 // ReportItem is one owner-reply item in the report.
 //
-//nolint:tagliatelle // the report uses snake_case keys (§3.2).
+//nolint:tagliatelle // the report uses snake_case keys (jev-classify.md#status-and-report).
 type ReportItem struct {
 	ID            string             `json:"id"`
 	Where         string             `json:"where"`
@@ -70,7 +70,7 @@ type ReportItem struct {
 	rank int
 }
 
-// Done reports whether the item's required work finished (§3.2 complete).
+// Done reports whether the item's required work finished (jev-classify.md#complete).
 func (it ReportItem) Done() bool {
 	switch it.Status {
 	case StatusUnresolved:
@@ -107,7 +107,7 @@ type RunInfo struct {
 
 // Counts summarises the items.
 //
-//nolint:tagliatelle // the report uses snake_case keys (§3.2).
+//nolint:tagliatelle // the report uses snake_case keys (jev-classify.md#status-and-report).
 type Counts struct {
 	Items               int `json:"items"`
 	Classified          int `json:"classified"`
@@ -123,7 +123,7 @@ type Counts struct {
 
 // Usage totals the live attempts' token usage.
 //
-//nolint:tagliatelle // the report uses snake_case keys (§3.2).
+//nolint:tagliatelle // the report uses snake_case keys (jev-classify.md#status-and-report).
 type Usage struct {
 	Requests    int   `json:"requests"`
 	InputTokens int64 `json:"input_tokens"`
@@ -193,10 +193,10 @@ func tally(m map[string]int) string {
 	return strings.Join(parts, ", ")
 }
 
-// contextLines builds the context (§3.2 Context): the counts; new qualified items newest first,
-// then qualified items whose duplicate check is unassessed, up to 10 lines and a "+k more"
-// marker; the unresolved and unevaluated counts; any failed observe source, any disabled
-// decision, and complete: false with the items not done and why.
+// contextLines builds the context (jev-classify.md#context): the counts; new qualified items newest
+// first, then qualified items whose duplicate check is unassessed, up to 10 lines and a "+k more"
+// marker; the unresolved and unevaluated counts; any failed observe source, any disabled decision,
+// and complete: false with the items not done and why.
 func (r *Report) contextLines(ds map[string]jev.Decision) []string {
 	c := r.Counts
 	lines := []string{fmt.Sprintf(

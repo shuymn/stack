@@ -56,13 +56,13 @@ func (e *KeyError) Error() string {
 // Detail is the finding detail of the error: the cause alone.
 func (e *KeyError) Detail() string { return "key file " + e.Cause }
 
-// Key resolves the key (§3.1): a non-empty TYPESAFE_API_KEY, else the content of KeyPath(home),
-// both trimmed of surrounding whitespace. No key ("" and nil) is the opt-out: the variable is
-// unset or blank and the file is absent (or home is unknown). A present file that cannot be used
-// is a *KeyError: unreadable, not a regular file, over MaxKeyFile, blank after trimming, or a
-// symlink to nothing. A symlink is followed and its target checked. On Unix the file must be
-// owned by the current user and closed to group and others; on Windows its profile ACLs guard it
-// and no mode is checked.
+// Key resolves the key (jev.md#key): a non-empty TYPESAFE_API_KEY, else the content of
+// KeyPath(home), both trimmed of surrounding whitespace. No key ("" and nil) is the opt-out: the
+// variable is unset or blank and the file is absent (or home is unknown). A present file that
+// cannot be used is a *KeyError: unreadable, not a regular file, over MaxKeyFile, blank after
+// trimming, or a symlink to nothing. A symlink is followed and its target checked. On Unix the file
+// must be owned by the current user and closed to group and others; on Windows its profile ACLs
+// guard it and no mode is checked.
 func Key(getenv func(string) string, home string) (string, error) {
 	if getenv != nil {
 		if k := strings.TrimSpace(getenv(KeyEnv)); k != "" {

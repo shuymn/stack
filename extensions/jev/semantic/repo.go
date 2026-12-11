@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-// Refs of a fixture repository (§3.4): the merge base, the PR head and the diverged base.
+// Refs of a fixture repository (jev.md#replay-fixtures): the merge base, the PR head and the
+// diverged base.
 const (
 	RefMergeBase = "jev-mb"
 	RefHead      = "jev-head"
@@ -157,7 +158,7 @@ func run(ops RepoOps, cmds ...[]string) error {
 	return nil
 }
 
-// Label is a semantic fixture's hand-written ground truth (§3.5).
+// Label is a semantic fixture's hand-written ground truth (jev-calibration.md#corpus-rules).
 //
 //nolint:tagliatelle // the keys are the question names.
 type Label struct {
@@ -169,7 +170,7 @@ type Label struct {
 	// Lang is the language of a cal case's texts, ja or en.
 	Lang string `json:"lang,omitempty"`
 	// Hard lists the decisions for which a cal case is a hard one rather than a straightforward
-	// control (§3.5).
+	// control (jev-calibration.md#corpus-rules).
 	Hard []string `json:"hard,omitempty"`
 	// Group names a set of translations or near-duplicate cases, which share a split.
 	Group string `json:"group,omitempty"`

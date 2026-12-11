@@ -55,7 +55,7 @@ and never `block`.
   lost or core rejects the response after that, the count restarts without a line shown.
 - **When a line is shown.** The rule above yields exactly one due line at the merge that reaches K, or that follows
   the previous counted merge without a state update, only while the kit's merges are processed one at a time, each
-  state write succeeds and core accepts each response. Without those conditions the next shown line can come later
+  state write succeeds, core accepts each response and the output reaches the caller. Without those conditions the next shown line can come later
   than K merges after the last one.
 - **Replay.** A `--replay` fixture is sent as is, so a fixture that names a real kit's `dir` and a `merge` changes
   that kit's state: replay fixtures use a throwaway kit directory.

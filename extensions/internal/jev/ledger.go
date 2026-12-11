@@ -28,8 +28,8 @@ func RunID() string {
 	return hex.EncodeToString(b[:])
 }
 
-// Ledger appends one line per live attempt (§3.3). Appends are serialised; an I/O error is one
-// stderr line and changes no status.
+// Ledger appends one line per live attempt (jev.md#usage-ledger). Appends are serialised; an I/O
+// error is one stderr line and changes no status.
 type Ledger struct {
 	Path      string
 	Run       string
@@ -45,7 +45,7 @@ type Ledger struct {
 	outMu sync.Mutex
 }
 
-// ledgerLine is one line of usage.jsonl (design §3.3).
+// ledgerLine is one line of usage.jsonl (jev.md#usage-ledger).
 //
 //nolint:tagliatelle // the ledger format of the design, in snake_case.
 type ledgerLine struct {

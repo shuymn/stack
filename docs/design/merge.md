@@ -33,8 +33,10 @@ stack pr merge <pr> <head-sha> [--merge|--squash|--rebase] [--delete-branch] [--
 | `2` | invalid arguments or configuration, before any `gh` call ([`cli-config.md`](cli-config.md#failure-policy)) |
 
 **Stop signals.** SIGINT and SIGTERM cancel the run instead of ending the process: the running child is killed.
-A stop that makes a step of 2–8 fail refuses (exit 1); a step that completes despite the stop lets the run go on to
-the merge call, which then does not start, and the direct path still reads the PR back (step 9). A stop at the merge
+A stop that makes any step of 2–8 fail refuses (exit 1), with no merge call and no read-back; a step that
+completes despite the stop does not end the run, and a later step can still fail on the stop. Only when every step
+of 2–8 passes does the run reach the merge call, which then does not start, and the direct path still reads the PR
+back (step 9). A stop at the merge
 call still reads the PR back (step 9); with `--auto`
 it reads back first and disables auto-merge only when that read leaves the outcome open
 ([`--auto`](#--auto)). SIGPIPE is caught too, so a consumer that closed stdout or stderr cannot end

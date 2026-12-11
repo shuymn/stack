@@ -21,7 +21,8 @@ import (
 	"github.com/shuymn/stack/extensions/jev/classify"
 )
 
-// minPairs is the antecedent pairs the corpus needs; minRecall the end-to-end recall (§3.5).
+// minPairs is the antecedent pairs the corpus needs; minRecall the end-to-end recall
+// (jev-calibration.md).
 const (
 	minPairs  = 4
 	minRecall = 0.5
@@ -34,7 +35,7 @@ var (
 )
 
 // ClassifyTarget is the precision target of both classify decisions and of the end-to-end list
-// (§3.5).
+// (jev-calibration.md).
 const ClassifyTarget = 0.8
 
 // ItemLabel is the hand-written label of one corpus item.
@@ -49,15 +50,15 @@ type ItemLabel struct {
 	Hard  bool   `json:"hard,omitempty"`
 	Group string `json:"group,omitempty"`
 	// DupKind names a hard duplicate category: a positive one on a duplicate item, a negative
-	// one on a new item; it implies Hard (§3.5).
+	// one on a new item; it implies Hard (jev-calibration.md#corpus-rules).
 	DupKind string `json:"dup_kind,omitempty"` //nolint:tagliatelle // the label's snake_case key
 	// Undo marks a reply that only undoes or stops a change.
 	Undo bool   `json:"undo,omitempty"`
 	Why  string `json:"why"`
 }
 
-// The dup_kind categories (§3.5): the positive ones of a duplicate item, the negative ones of a
-// new item.
+// The dup_kind categories (jev-calibration.md#corpus-rules): the positive ones of a duplicate item,
+// the negative ones of a new item.
 var (
 	positiveDupKinds = []string{"restatement", "paraphrase", "general", "multi"}
 	negativeDupKinds = []string{"object", "condition", "action", "broken", "partial"}
@@ -68,7 +69,7 @@ var heldoutOnlyDupKinds = []string{"multi", "partial"}
 
 // heldoutDupKinds are the held-out quotas of each dup_kind.
 //
-//nolint:mnd // the §3.5 quotas
+//nolint:mnd // the jev-calibration.md quotas
 var heldoutDupKinds = map[string]int{
 	"restatement": 2, "paraphrase": 1, "general": 1, "multi": 1,
 	"object": 1, "condition": 1, "action": 1, "broken": 1, "partial": 1,
@@ -143,13 +144,13 @@ type classCounts struct {
 // pairMember is one member of an antecedent pair: its fixture, language and kind.
 type pairMember struct{ path, lang, kind string }
 
-// CheckClassifyCorpus checks §3.5's corpus rules: per split the item counts, the language
-// balance of each side of the heldout, the share of hard items, every item with a hand-written
-// why, every dup_kind matching its item's dup and implying hard, the heldout dup_kind and undo
-// quotas, every group in one split, at least 4 antecedent pairs and the heldout's 2, one en and
-// one ja.
+// CheckClassifyCorpus checks the corpus rules of jev-calibration.md: per split the item counts, the
+// language balance of each side of the heldout, the share of hard items, every item with a
+// hand-written why, every dup_kind matching its item's dup and implying hard, the heldout dup_kind
+// and undo quotas, every group in one split, at least 4 antecedent pairs and the heldout's 2, one
+// en and one ja.
 //
-//nolint:gocyclo,cyclop,funlen,maintidx // one check per count of §3.5
+//nolint:gocyclo,cyclop,funlen,maintidx // one check per count of jev-calibration.md
 func CheckClassifyCorpus(cases []ClassifyCase) error {
 	var errs []error
 	fail := func(format string, a ...any) {
@@ -605,13 +606,13 @@ func eligible(d jev.Decision) *float64 {
 }
 
 // endToEnd scores, on heldout, the list the report would show, from the first answers with the
-// cutoffs of decisions that passed their own gates (§3.5 Activation). The duplicate decision's gate
-// picks the list: `new` (qualified, with a dup_ score below its cutoff, against the items labelled
-// correcting and new) or `qualified` (every qualified item, against the items labelled
-// correcting, with recall also on those labelled new). Qualification's gate decides whether
-// anything is listed: failed, nothing is, every labelled item is a miss and the support is kept.
-// A missing kind_ or dup_ score is a miss; a dup_ score at the cutoff is `duplicate`. lang, when
-// set, scores only the items in that language.
+// cutoffs of decisions that passed their own gates (jev-calibration.md#activation). The duplicate
+// decision's gate picks the list: `new` (qualified, with a dup_ score below its cutoff, against the
+// items labelled correcting and new) or `qualified` (every qualified item, against the items
+// labelled correcting, with recall also on those labelled new). Qualification's gate decides
+// whether anything is listed: failed, nothing is, every labelled item is a miss and the support is
+// kept. A missing kind_ or dup_ score is a miss; a dup_ score at the cutoff is `duplicate`. lang,
+// when set, scores only the items in that language.
 //
 //nolint:gocognit // one pass over the labelled items, then the figures
 func endToEnd(data []*caseData, qual, dup jev.Decision, lang string) jev.EndToEnd {
@@ -734,8 +735,8 @@ func readAccepted(path string) *jev.Acceptance {
 
 // RunClassify records every cal fixture of the classify corpus, refits both decisions, scores the
 // report end to end on heldout, sets the enabled bits and refreshes the fixtures' expect and want
-// (§3.5). When any first attempt has no replayable outcome it writes nothing and returns an error
-// asking for a rerun.
+// (jev-calibration.md#jev-calibrate). When any first attempt has no replayable outcome it writes
+// nothing and returns an error asking for a rerun.
 func RunClassify(ctx context.Context, o ClassifyOptions) error {
 	cases, err := LoadClassify(o.Fixtures)
 	if err != nil {
@@ -839,11 +840,11 @@ func RunClassify(ctx context.Context, o ClassifyOptions) error {
 	return jev.WriteTable(o.Table, table)
 }
 
-// activate builds the table from the two fitted decisions and the end-to-end score (§3.5
-// Activation): qualification ships enabled exactly when it passed its own gate and either the
-// scored list passes or the owner's acceptance holds for these heldout inputs and figures. The
-// acceptance applies only in that case. A qualification failing its own gate keeps its own
-// reason; one disabled by the end-to-end gate gets its reason and review is true.
+// activate builds the table from the two fitted decisions and the end-to-end score
+// (jev-calibration.md#activation): qualification ships enabled exactly when it passed its own gate
+// and either the scored list passes or the owner's acceptance holds for these heldout inputs and
+// figures. The acceptance applies only in that case. A qualification failing its own gate keeps its
+// own reason; one disabled by the end-to-end gate gets its reason and review is true.
 func activate(
 	qual, dup jev.Decision, e2e jev.EndToEnd, accepted *jev.Acceptance, hash string,
 ) (jev.Table, bool) {
@@ -975,7 +976,7 @@ func forcedQuestions(l ClassifyLabel, sent map[string]string) map[string]bool {
 }
 
 // union is a replay that forces the correcting items to qualify and notes every body asked: the
-// bodies the §3.5 record union holds.
+// bodies the record union of jev-calibration.md#records holds.
 type union struct {
 	inner  jev.Transport
 	mu     sync.Mutex
@@ -1180,9 +1181,9 @@ func newText(e jev.EndToEnd) string {
 	return fmt.Sprintf(", new support %d, new recall %.2f", *e.NewSupport, *e.NewRecall)
 }
 
-// dupCases prints O1's per-case held-out duplicate outcomes: for each held-out correcting item its
-// ID, expected label, dup_kind and undo, and its three attempts at the fitted cutoff (duplicate,
-// new or missing), or, when no cutoff fits, its three scores labelled as scores.
+// dupCases prints CAL-3's per-case held-out duplicate outcomes: for each held-out correcting item
+// its ID, expected label, dup_kind and undo, and its three attempts at the fitted cutoff
+// (duplicate, new or missing), or, when no cutoff fits, its three scores labelled as scores.
 func dupCases(w io.Writer, data []*caseData, cutoff *float64) {
 	if cutoff != nil {
 		_, _ = fmt.Fprintf(w, "  heldout cases at %.2f:\n", *cutoff)

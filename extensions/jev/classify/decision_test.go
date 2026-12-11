@@ -11,9 +11,9 @@ import (
 	"github.com/shuymn/stack/extensions/internal/jev"
 )
 
-// TestDecision is C7 for classify: the summed probability decides at the cutoff, the larger label
-// is the kind (correction on a tie), and a disabled decision sends no request but still writes
-// the report.
+// TestDecision is CLS-4 for classify: the summed probability decides at the cutoff, the larger
+// label is the kind (correction on a tie), and a disabled decision sends no request but still
+// writes the report.
 func TestDecision(t *testing.T) {
 	mk := func(c, d float64) map[string]float64 {
 		return map[string]float64{LabelCorrection: c, LabelDrift: d, LabelApproval: 0.1}
@@ -102,7 +102,7 @@ func TestDecision(t *testing.T) {
 	})
 }
 
-// TestState is C9's state building: the units are sent newest first under r<n> IDs whatever
+// TestState is CLS-8's state building: the units are sent newest first under r<n> IDs whatever
 // order observe listed them in, the bodies carry no observe ID or local path and are the same
 // under another root, and an embedded path in a reply is sent as written.
 func TestState(t *testing.T) {
@@ -171,7 +171,7 @@ func TestState(t *testing.T) {
 	}
 }
 
-// TestPhases is C9's group order: over two groups, each phase sends the exact bodies of its
+// TestPhases is CLS-8's group order: over two groups, each phase sends the exact bodies of its
 // requests and starts only after the previous phase's requests all returned; a dup_ body carries
 // one qualified reply; no body is attempted twice.
 func TestPhases(t *testing.T) {

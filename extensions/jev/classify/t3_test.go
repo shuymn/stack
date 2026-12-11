@@ -171,7 +171,7 @@ func msg(thread, id, role, created string, payload map[string]any) string {
 	)
 }
 
-// TestT3RealSQLite runs the real SQL on a database built with the real sqlite3 (C9). The
+// TestT3RealSQLite runs the real SQL on a database built with the real sqlite3 (CLS-6). The
 // authoritative job is ubuntu-latest, whose image lists SQLite; with CI=true a missing sqlite3
 // fails rather than skips.
 func TestT3RealSQLite(t *testing.T) {

@@ -37,7 +37,7 @@ func (e *gitError) Error() string {
 	return e.cmd + " exited " + strconv.Itoa(e.exit)
 }
 
-// Git runs the two git commands of §3.2 on the repository at Dir (the cwd when "").
+// Git runs the two git commands of jev.md#jev-semantic on the repository at Dir (the cwd when "").
 type Git struct {
 	Runner proc.Runner
 	// Name is the executable; "" means git.
@@ -47,7 +47,7 @@ type Git struct {
 	Env []string
 }
 
-// configArgs beat repository-local config that would change the bodies (§3.2).
+// configArgs beat repository-local config that would change the bodies (jev.md#jev-semantic).
 func configArgs() []string {
 	kvs := []string{
 		"core.quotePath=false", "diff.noprefix=false", "diff.mnemonicPrefix=false",

@@ -88,7 +88,7 @@ func entries(t *testing.T, dir string) []string {
 
 func far() time.Time { return time.Now().Add(time.Minute) }
 
-// TestPublish is C9's publication under the lock.
+// TestPublish is CLS-9's publication under the lock.
 //
 //nolint:gocyclo,maintidx // one subtest per claim
 func TestPublish(t *testing.T) {

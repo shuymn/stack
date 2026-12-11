@@ -120,8 +120,8 @@ Caller differences:
   home the list is `[]` and no lock is taken. When the lock timeout ends the wait, the list is `[]` and stderr says
   `stack: <id>.kits locked; kits not sent`; when the list cannot be read, or the caller's own deadline ends the
   wait first, it is `[]` and stderr says `stack: <error>; kits not sent`. The stage then runs with that list, except
-  at `pr merge`'s `merged` stage when its runner deadline has passed by then: no extension starts, as the next item
-  states. At `kit open` this
+  at `pr merge`'s `merged` stage when its runner deadline has passed by then: no extension starts, as the `merged` item
+  below states. At `kit open` this
   is separate from its own 5 s lock wait, which refuses with exit 1 before anything is printed
   ([`kits.md`](kits.md#opening-and-closing-a-kit)); a process taking the lock between the two leaves the
   extensions `kits: []` while `kit open` exits 0.

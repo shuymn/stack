@@ -22,8 +22,9 @@ import (
 	"github.com/shuymn/stack/internal/gittest"
 )
 
-// testCutoffValue is the cutoff the test build injects for both decisions (§3.5), and
-// defaultTestCutoffs the default fixed-fixture build's cutoffs: both decisions at it.
+// testCutoffValue is the cutoff the test build injects for both decisions
+// (jev-calibration.md#fixed-fixtures), and defaultTestCutoffs the default fixed-fixture build's
+// cutoffs: both decisions at it.
 const (
 	testCutoffValue    = "0.5"
 	defaultTestCutoffs = Qualification + "=" + testCutoffValue + "," + Duplicate + "=" +

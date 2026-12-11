@@ -24,7 +24,7 @@ const (
 	KindOmitted    = "jev-omitted"
 )
 
-// Response bounds (§3.1): half core's 1 MiB stdout limit.
+// Response bounds (jev.md#budgets): half core's 1 MiB stdout limit.
 const (
 	MaxResponse  = 512 << 10
 	maxContext   = 64 << 10
@@ -43,7 +43,8 @@ type Request struct {
 	Title  string `json:"title"`
 	Body   string `json:"body"`
 	Branch string `json:"branch"`
-	// Jev is nil when the field is omitted; an explicit null is kept, an invalid replay (§3.4).
+	// Jev is nil when the field is omitted; an explicit null is kept, an invalid replay
+	// (jev.md#replay-fixtures).
 	Jev json.RawMessage `json:"jev"`
 }
 

@@ -102,8 +102,8 @@ type expect struct {
 	reason, owner, assistant, opener string
 }
 
-// TestResolve is C9's resolution table, in both readers: what each reply resolves to, asserted on
-// the exact owner and assistant sent, or the reason it is unresolved.
+// TestResolve is CLS-6's resolution table, in both readers: what each reply resolves to, asserted
+// on the exact owner and assistant sent, or the reason it is unresolved.
 func TestResolve(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -339,7 +339,7 @@ func (f failingT3) Cwds(ctx context.Context, ths []string) (map[string]string, e
 }
 
 // TestResolveFailures: the locator query, a thread query and the cwd query each failing leave the
-// outcomes §3.2 names; transcripts are unaffected by T3.
+// outcomes jev-classify.md#resolution names; transcripts are unaffected by T3.
 func TestResolveFailures(t *testing.T) {
 	setup := func(t *testing.T) (*world, map[string]string) {
 		t.Helper()

@@ -93,7 +93,7 @@ func TestParseReplay(t *testing.T) {
 }
 
 // TestSetRecords: replacing the records keeps the request's other fields and the other keys of
-// its jev object (§3.4).
+// its jev object (jev-classify.md#replay-specifics).
 func TestSetRecords(t *testing.T) {
 	f := Fixture{Request: json.RawMessage(`{"stage":"cycle","jev":{"now":"2026-01-08T00:00:00Z",` +
 		`"observe":"obs.json","records":{"sha256:` + strings.Repeat("a", 64) + `":{"status":500}}}}`)}
