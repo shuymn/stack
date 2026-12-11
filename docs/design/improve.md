@@ -218,14 +218,15 @@ Accepted and stated:
   on its own: trailing bytes, cut output, a capture failure, a timeout or a signal make it incomplete.
 - **Cost** is `total_cost_usd` when the result is complete, the cost finite and `usage` valid, else `unknown`. An
   `unknown` cost adds the finding `cost-unknown` and makes the answer `warn`.
-- **Order at the end of an attempt:** the final stamp is written first, then [Cleanup](#cleanup) removes the
-  worktree, then the stamp is removed if due, still under the lock.
-- **The stamp is removed** only when the `claude` child never started (a start failure is `failed:model-start`; a failure while creating the
+- **Order at the end of an attempt:** improve first tries to write the final stamp, then [Cleanup](#cleanup) tries to
+  remove the worktree, then, if due, it tries to remove the stamp, still under the lock. Each attempt that fails is
+  reported as that section states and does not stop the next.
+- **The stamp removal is attempted** only when the `claude` child never started (a start failure is `failed:model-start`; a failure while creating the
   worktree; `failed:deadline` right before the start), or when a complete result proves zero cost:
   `total_cost_usd == 0` and `usage` an object holding each of `input_tokens`, `output_tokens`,
   `cache_creation_input_tokens` and `cache_read_input_tokens` as the integer 0. A removal that fails is a stderr
   line only: the stamp stays, and later runs that week stop at the [week stamp](#week-stamp).
-- A complete zero-cost result removes the stamp whatever followed it, a published pull request or a Codex run
+- A complete zero-cost result leads to that removal attempt whatever followed it, a published pull request or a Codex run
   included (Codex's cost is not part of this decision), so another run that week can call the model, and Codex,
   again; the [open-PR gate](#open-pr-gate) stops it while a published pull request is open.
 - Every other case keeps the stamp, so the week is used: a missing or unparsable response, `usage` empty (`{}`) or
@@ -299,7 +300,9 @@ checks, push) run only in this run's worktree; the repository-level operations (
    checked.
 9. **Pull request.** `gh pr create --repo github.com/<slug> --base <default> --head improve/<W> --title <title>
    --body-file -` with the checked bytes on stdin; the step is 60 s or the time left after the reserve, whichever
-   is shorter, and create gets at most half of it, so the read always has time. Then one read, made once per run whatever create returned:
+   is shorter, and create's timeout is at most half of it, so that the
+   read is meant to have time. Then one read, made once per run whatever create returned, if time is still left
+   after the reserve (otherwise the result is handled as ambiguous, item 10):
    `gh api 'repos/<slug>/pulls?state=all&head=<owner>:improve/<W>&per_page=100'`. The outcome is `pr <url>`
    (the URL in `context`; the answer follows the status rule of [Result checks](#result-checks)) only when
    exactly one pull request in that answer has
@@ -342,7 +345,7 @@ stamp and the response.
   that ends early leaves its unused time to Codex, and a slow preparation can leave Codex very little.
 - **Push and pull request:** the push needs 2 min left after the reserve, else `failed:deadline`; its timeout aims
   to leave the pull request one 60 s step, but that step is recomputed from the time actually left, so a slow push
-  can shorten it. Create gets at most half of it.
+  can shorten it. Create's timeout is at most half of it; the read starts only if time is left when create returns.
 
 ## Response
 
@@ -440,7 +443,7 @@ and the marker is absent, while the positive control reads the file and quotes t
 | IMP-10 | Improve shall verify the pinned OID as one commit on `base_oid` changing only allowed existing files, run the credential check, `stack-public check` and the Codex check on that OID and the fixed title and body, and push exactly that OID; a hit shall stop the pull request, and an exit 2 or a missing `stack-public` shall be `failed:check` with no Codex call, push or `gh pr create`. | `extensions/improve.TestCommitScope`, `extensions/improve.TestPublicCheck`, `extensions/improve.TestPublishBodyEdited`, `extensions/improve.TestCheckedMetadata`; the credential and Codex parts: IMP-13, IMP-16 (no case for a commit with two parents or another parent) |
 | IMP-11 | Improve shall push only the pinned OID to a new `improve/<YYYY>-W<ww>`, create one pull request with the checked title and body, record a pull request only when one read matches head repository, ref, OID and base, and on an ambiguous result report only what read-only queries show, a unique matching pull request taking precedence. | `extensions/improve.TestPublish`, `extensions/improve.TestPublishSuccess` (`--no-follow-tags` is asserted through its effect, no tag reaching the remote; no fixture has a submodule; no case combines a matching read with a failed `ls-remote`) |
 | IMP-12 | Improve shall try to remove its worktree on every path after creating it, add a `leftover-worktree` finding when that fails, and report, not remove, a leftover worktree of an earlier run when it reaches the worktree step. | `extensions/improve.TestCleanup`, `extensions/improve.TestExistingWorktreeDir`, `extensions/improve.TestDeadline` (the removal still runs at the reserve); no test makes the removal fail, and none covers a failed stamp claim or final stamp write |
-| IMP-13 | When an endpoint credential appears in the worktree diff, the structured output or an untracked regular file, improve shall stop before any commit; when one appears in the pinned diff, the commit message, the title or the body (a commit hook can add it, so the local commit exists), it shall stop before the public check, Codex and any remote write; and shall never write a credential value to a commit it makes from model output, a pull request, a remote, the stamp, stderr or context. | `extensions/improve.TestCredential` (no case for an untracked entry that is skipped as unreadable metadata or not a regular file) |
+| IMP-13 | When an endpoint credential appears in the worktree diff, the structured output or an untracked file that `git status` lists (ignored files are not listed) and that improve can identify as a regular file, improve shall stop before any commit; when one appears in the pinned diff, the commit message, the title or the body (a commit hook can add it, so the local commit exists), it shall stop before the public check, Codex and any remote write; and shall never write a credential value to a commit it makes from model output, a pull request, a remote, the stamp, stderr or context. | `extensions/improve.TestCredential` (no case for an untracked entry that is skipped as unreadable metadata or not a regular file) |
 | IMP-14 | If the time left cannot cover the model minimum, or the Codex check, push and pull request, improve shall stop before the model or before any remote write. | `extensions/improve.TestDeadline` |
 | IMP-15 | Improve shall call no model unless the target is a public GitHub repository equal to `origin`: an ineligible target or a failed `origin` lookup shall answer `pass`, a failed `gh repo view` or unusable default branch `warn`; it shall stop with `warn` when the user settings add working directories or cannot be read. | `extensions/improve.TestTarget` (no case for an unusable default branch name or a failed `origin` lookup) |
 | IMP-16 | If the Codex check reports a HIGH finding, exits non-zero, times out, or leaves a missing or invalid verdict, improve shall not push and not create a pull request. | `extensions/improve.TestCodexGate` |
