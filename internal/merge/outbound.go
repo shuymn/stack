@@ -12,7 +12,7 @@ import (
 )
 
 // MessageChecks are the outbound extensions `stack pr merge` requires for --subject and --body
-// (docs/design/core-stages.md §4.2 step 2).
+// (docs/design/merge.md).
 type MessageChecks struct {
 	// Names is [merge].message_checks, each a valid extension name.
 	Names []string

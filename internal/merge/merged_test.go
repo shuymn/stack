@@ -135,7 +135,7 @@ func (f *stageFixture) started() []string {
 	return out
 }
 
-// TestMergedStage covers C5: after a verified merge the MERGED line is written before the first
+// TestMergedStage covers MRG-6: after a verified merge the MERGED line is written before the first
 // extension starts, each result to show follows it, and the run succeeds whatever they answered.
 func TestMergedStage(t *testing.T) {
 	t.Parallel()
@@ -222,7 +222,7 @@ func TestMergedStage(t *testing.T) {
 	})
 }
 
-// TestMergedStageDeadline covers C5's deadline: nothing starts after the runner's deadline, and
+// TestMergedStageDeadline covers MRG-6's deadline: nothing starts after the runner's deadline, and
 // with a pipe a grandchild holds open, the first result is written less than the stage's window
 // plus the runner's pipe wait after the MERGED line (20 s plus 2 s in that case).
 func TestMergedStageDeadline(t *testing.T) {
@@ -309,7 +309,7 @@ func (r deadlineRunner) Run(ctx context.Context, _ proc.Cmd) (proc.Result, error
 	return proc.Result{Stdout: []byte(`{"status":"pass"}`)}, nil
 }
 
-// TestMergedStageRunnerDeadline covers C5's window on a fake clock: the deadline is armed once,
+// TestMergedStageRunnerDeadline covers MRG-6's window on a fake clock: the deadline is armed once,
 // when the window opens, at its 10 s end less the runner's pipe wait, and the .kits read and the
 // runner both run under it. The .kits read takes a second of fake time, so a timer armed again
 // after it would move the runner's deadline.
@@ -375,7 +375,7 @@ func checkMergedRequest(t *testing.T, f *stageFixture, out outcome) {
 	}
 }
 
-// TestMergedStageNotRun covers C6: refusals, unknown results and a cancel before the success point
+// TestMergedStageNotRun covers MRG-7: refusals, unknown results and a cancel before the success point
 // never run merged; a cancel after it started leaves the merge reported.
 func TestMergedStageNotRun(t *testing.T) {
 	t.Parallel()
@@ -472,7 +472,7 @@ func TestMergedStageNotRun(t *testing.T) {
 	})
 }
 
-// TestMergedNoExtension covers C7: with nothing to start, pr merge's output is today's, and the
+// TestMergedNoExtension covers MRG-8: with nothing to start, pr merge's output is today's, and the
 // session's kits are never read.
 func TestMergedNoExtension(t *testing.T) {
 	t.Parallel()

@@ -11,7 +11,7 @@ import (
 	"github.com/shuymn/stack/internal/proc/proctest"
 )
 
-// TestPRMergeConfig is C19 through the CLI, with the real stack-public and a fake gh: pr merge
+// TestPRMergeConfig is MRG-9 through the CLI, with the real stack-public and a fake gh: pr merge
 // loads and validates config.toml before any gh call in every case, and runs
 // [merge].message_checks, never [stages].outbound, on --subject/--body before the first gh call.
 // PATH holds only the test's fakes and, where a case says so, stack-public, so no host `stack-*`

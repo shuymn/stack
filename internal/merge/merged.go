@@ -13,7 +13,7 @@ import (
 )
 
 // MergedStage is the merged stage that runs after a verified merge
-// (docs/design/core-stages.md §4.2 step 3).
+// (docs/design/merge.md).
 type MergedStage struct {
 	// Names is [stages].merged, each a valid extension name.
 	Names []string

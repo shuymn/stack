@@ -109,7 +109,7 @@ func TestPrMerge(t *testing.T) {
 	})
 }
 
-// TestPrMergeMergedStage covers the wiring of C5 and C7 through the CLI: [stages].merged from
+// TestPrMergeMergedStage covers the wiring of MRG-6 and MRG-8 through the CLI: [stages].merged from
 // config.toml, extensions found on PATH, the session's kits, and today's output when nothing is
 // runnable, with the `.kits` lock held so that a read would show. PATH holds only the test's fakes,
 // so no host `stack-*` binary can start. Not parallel: it changes PATH.

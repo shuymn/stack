@@ -251,7 +251,7 @@ type autoTest struct {
 	waits int
 }
 
-// TestAuto covers C28: --auto submits only after steps 1-8 pass, succeeds only on a read-back of
+// TestAuto covers MRG-5: --auto submits only after steps 1-8 pass, succeeds only on a read-back of
 // MERGED on the checked head with a full merge OID, and on every stop condition attempts to
 // disable auto-merge and decides by a final read-back.
 func TestAuto(t *testing.T) {
