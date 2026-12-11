@@ -1,9 +1,9 @@
 package contract
 
 import (
-	"bufio"
-	"bytes"
 	"fmt"
+	"go/ast"
+	"go/parser"
 	"go/scanner"
 	"go/token"
 	"io/fs"
@@ -21,6 +21,7 @@ var (
 	prefixRow    = regexp.MustCompile("^\\| `([A-Z]+)` \\| (.+) \\|$")
 	prefixLink   = regexp.MustCompile(`\]\(([^)#]+)\)`)
 	claimID      = regexp.MustCompile(`^([A-Z]+)-[0-9]+$`)
+	separator    = regexp.MustCompile(`^:?-+:?$`)
 	qualifiedRef = regexp.MustCompile(
 		`^([A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)\.((?:Test|Fuzz|Benchmark|Example)[A-Za-z0-9_]*)$`,
 	)
@@ -54,24 +55,17 @@ func TestContractTags(t *testing.T) {
 
 	c := claims{ids: map[string]location{}}
 	c.prefixes = readPrefixes(t, root, report)
-	docs, err := filepath.Glob(filepath.Join(root, "docs", "design", "*.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	docs = append([]string{filepath.Join(root, filepath.FromSlash(architectureDoc))}, docs...)
-	for _, doc := range docs {
-		rel, err := filepath.Rel(root, doc)
-		if err != nil {
-			t.Fatal(err)
-		}
-		c.readTable(t, doc, filepath.ToSlash(rel), report)
+	c.readTable(t, root, architectureDoc, report)
+	for _, name := range readDir(t, root, "docs/design", ".md") {
+		c.readTable(t, root, "docs/design/"+name, report)
 	}
 	if len(c.ids) == 0 {
 		t.Fatal("no claim IDs found in any contract-check table")
 	}
 
+	funcs := map[string]map[string]bool{}
 	for _, ref := range c.tests {
-		checkTest(root, ref, report)
+		checkTest(t, root, ref, funcs, report)
 	}
 	checkComments(t, root, c, report)
 	t.Logf("%d claim IDs, %d test references", len(c.ids), len(c.tests))
@@ -99,22 +93,41 @@ func repoRoot(t *testing.T) string {
 	}
 }
 
-func readLines(t *testing.T, path string) []string {
+func readLines(t *testing.T, root, rel string) []string {
 	t.Helper()
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	var lines []string
-	sc := bufio.NewScanner(bytes.NewReader(data))
-	sc.Buffer(nil, 1<<20)
-	for sc.Scan() {
-		lines = append(lines, strings.TrimSuffix(sc.Text(), "\r"))
+	return strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+}
+
+func readDir(t *testing.T, root, rel, suffix string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel)))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := sc.Err(); err != nil {
-		t.Fatalf("%s: %v", path, err)
+	var names []string
+	for _, e := range entries {
+		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), suffix) {
+			names = append(names, e.Name())
+		}
 	}
-	return lines
+	return names
+}
+
+func isHeader(line string, want ...string) bool {
+	return strings.HasPrefix(line, "|") && slices.Equal(splitRow(line), want)
+}
+
+func isSeparator(line string) bool {
+	for _, cell := range splitRow(line) {
+		if !separator.MatchString(cell) {
+			return false
+		}
+	}
+	return true
 }
 
 func readPrefixes(
@@ -124,12 +137,12 @@ func readPrefixes(
 ) map[string]string {
 	t.Helper()
 	prefixes := map[string]string{}
-	lines := readLines(t, filepath.Join(root, filepath.FromSlash(architectureDoc)))
+	lines := readLines(t, root, architectureDoc)
 	in := false
 	for i, line := range lines {
 		at := location{architectureDoc, i + 1}
 		switch {
-		case line == "| Prefix | Doc |":
+		case isHeader(line, "Prefix", "Doc"):
 			in = true
 			continue
 		case !in:
@@ -137,7 +150,7 @@ func readPrefixes(
 		case !strings.HasPrefix(line, "|"):
 			in = false
 			continue
-		case strings.HasPrefix(line, "|---"):
+		case isSeparator(line):
 			continue
 		}
 		m := prefixRow.FindStringSubmatch(line)
@@ -167,15 +180,15 @@ func readPrefixes(
 
 func (c *claims) readTable(
 	t *testing.T,
-	path, rel string,
+	root, rel string,
 	report func(location, string, ...any),
 ) {
 	t.Helper()
 	in := false
-	for i, line := range readLines(t, path) {
+	for i, line := range readLines(t, root, rel) {
 		at := location{rel, i + 1}
 		switch {
-		case strings.HasPrefix(line, "| ID | Claim (EARS) | Tests |"):
+		case isHeader(line, "ID", "Claim (EARS)", "Tests"):
 			in = true
 			continue
 		case !in:
@@ -183,7 +196,7 @@ func (c *claims) readTable(
 		case !strings.HasPrefix(line, "|"):
 			in = false
 			continue
-		case strings.HasPrefix(line, "|---"):
+		case isSeparator(line):
 			continue
 		}
 		cells := splitRow(line)
@@ -267,29 +280,53 @@ func codeSpans(cell string) []string {
 	return spans
 }
 
-func checkTest(root string, ref testRef, report func(location, string, ...any)) {
-	dir := filepath.Join(root, filepath.FromSlash(ref.dir))
-	if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+func checkTest(
+	t *testing.T,
+	root string,
+	ref testRef,
+	funcs map[string]map[string]bool,
+	report func(location, string, ...any),
+) {
+	t.Helper()
+	if slices.Contains(strings.Split(ref.dir, "/"), "..") {
+		report(ref.at, "%s.%s: the directory leaves the repository", ref.dir, ref.name)
+		return
+	}
+	names, ok := funcs[ref.dir]
+	if !ok {
+		names = testFuncs(t, root, ref.dir)
+		funcs[ref.dir] = names
+	}
+	switch {
+	case names == nil:
 		report(ref.at, "%s.%s: no directory %s", ref.dir, ref.name, ref.dir)
-		return
+	case !names[ref.name]:
+		report(ref.at, "%s.%s: no func %s in %s/*_test.go", ref.dir, ref.name, ref.name, ref.dir)
 	}
-	files, err := filepath.Glob(filepath.Join(dir, "*_test.go"))
-	if err != nil {
-		report(ref.at, "%s: %v", ref.dir, err)
-		return
+}
+
+func testFuncs(t *testing.T, root, dir string) map[string]bool {
+	t.Helper()
+	path := filepath.Join(root, filepath.FromSlash(dir))
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		return nil
 	}
-	decl := regexp.MustCompile(`(?m)^func ` + regexp.QuoteMeta(ref.name) + `\(`)
-	for _, f := range files {
-		data, err := os.ReadFile(f)
+	names := map[string]bool{}
+	fset := token.NewFileSet()
+	for _, name := range readDir(t, root, dir, "_test.go") {
+		f, err := parser.ParseFile(
+			fset, filepath.Join(path, name), nil, parser.SkipObjectResolution,
+		)
 		if err != nil {
-			report(ref.at, "%s: %v", f, err)
-			return
+			t.Fatal(err)
 		}
-		if decl.Match(data) {
-			return
+		for _, d := range f.Decls {
+			if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil {
+				names[fn.Name.Name] = true
+			}
 		}
 	}
-	report(ref.at, "%s.%s: no func %s in %s/*_test.go", ref.dir, ref.name, ref.name, ref.dir)
+	return names
 }
 
 func checkComments(t *testing.T, root string, c claims, report func(location, string, ...any)) {
@@ -312,7 +349,7 @@ func checkComments(t *testing.T, root string, c claims, report func(location, st
 			}
 			return nil
 		}
-		if !strings.HasSuffix(rel, ".go") {
+		if !d.Type().IsRegular() || !strings.HasSuffix(rel, ".go") {
 			return nil
 		}
 		src, err := fs.ReadFile(fsys, rel)
