@@ -44,7 +44,7 @@ as not checked against memory. Reinstall after `jev-calibrate --ext classify` ch
 Set `TYPESAFE_API_KEY` or use `~/.config/stack/jev/key`. A non-blank environment value takes precedence. To opt out,
 unset the variable and remove the file. On Unix, use a key file you own with mode `0600`. At the silent prompt below,
 enter the key and press Enter. EOF or empty input leaves the file untouched. See the
-[Jev key requirements and error handling](docs/design/phase4-jev.md#31-opt-out-failure-batching-and-budgets-item-1).
+[Jev key requirements and error handling](docs/design/jev.md#key).
 
 ```sh
 (umask 077; mkdir -p ~/.config/stack/jev &&
