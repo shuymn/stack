@@ -89,8 +89,8 @@ func TestLocalPath(t *testing.T) {
 	}
 }
 
-// TestRepoTree runs the matcher over every tracked file and the design document: the repository
-// publishes no local path.
+// TestRepoTree runs the matcher over every tracked file and every untracked file that is not ignored:
+// the repository publishes no local path.
 func TestRepoTree(t *testing.T) {
 	git := func(args ...string) string {
 		t.Helper()
