@@ -91,7 +91,7 @@ func decodeResponse(t *testing.T, data []byte) Response {
 	return r
 }
 
-// I5: two real processes; the second run in the next week finds the lock held, leaves the
+// IMP-5: two real processes; the second run in the next week finds the lock held, leaves the
 // running worktree alone, and a run after the first ends claims its own week.
 func TestRunLock(t *testing.T) {
 	t.Parallel()
@@ -242,7 +242,7 @@ func runCycle(t *testing.T, dir string, env []string, stderr io.Writer, want str
 	}
 }
 
-// P9: on every runner, including Windows, a disabled improve answers pass through core and
+// CYC-2: on every runner, including Windows, a disabled improve answers pass through core and
 // starts none of the tools it would call.
 func TestProtocolDisabled(t *testing.T) {
 	t.Parallel()
@@ -277,7 +277,7 @@ func TestProtocolDisabled(t *testing.T) {
 	}
 }
 
-// I12, P8: an existing <work>/<W>, even an empty directory Git would accept, is refused before
+// IMP-12, IMP-17: an existing <work>/<W>, even an empty directory Git would accept, is refused before
 // the add; nothing runs in the owner's checkout, which is improve's cwd here.
 func TestExistingWorktreeDir(t *testing.T) {
 	t.Parallel()

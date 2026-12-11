@@ -12,7 +12,7 @@ import (
 	"github.com/shuymn/stack/internal/proc/proctest"
 )
 
-// I10: the pinned OID is verified, checked and pushed, whatever HEAD does afterwards.
+// IMP-10: the pinned OID is verified, checked and pushed, whatever HEAD does afterwards.
 func TestCommitScope(t *testing.T) {
 	t.Parallel()
 	t.Run("hook stages an extra file", func(t *testing.T) {
@@ -77,7 +77,7 @@ git replace HEAD "$safe"`)
 	})
 }
 
-// I10 with the real stack-public check (C21 of docs/design/core-stages.md): hits stop the PR, and
+// IMP-10 with the real stack-public check (docs/design/improve.md): hits stop the PR, and
 // a stack-public that exits 2, is not on PATH, is not executable or crashes is a failed check with
 // no Codex call, no push attempt (a pre-push hook logs each one) and no PR.
 func TestPublicCheck(t *testing.T) {
@@ -172,7 +172,7 @@ func TestPublicCheck(t *testing.T) {
 	}
 }
 
-// I13.
+// IMP-13.
 func TestCredential(t *testing.T) {
 	t.Parallel()
 	const settingsToken = "settings-secret-98765"
@@ -327,7 +327,7 @@ func (c *fakeClock) now() time.Time {
 
 func (c *fakeClock) advance(d time.Duration) { c.ahead.Add(int64(d)) }
 
-// I14.
+// IMP-14.
 func TestDeadline(t *testing.T) {
 	t.Parallel()
 	t.Run("before the stamp", func(t *testing.T) {
@@ -499,7 +499,7 @@ func (c *realClock) leave(budget, left time.Duration) {
 	c.ahead += c.first.Add(budget).Sub(now) - left
 }
 
-// I16.
+// IMP-16.
 func TestCodexGate(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

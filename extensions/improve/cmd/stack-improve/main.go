@@ -1,5 +1,5 @@
-// Command stack-improve is the improve extension of the cycle stage (docs/design/phase3-cycle.md
-// §3.4). It reads the extension protocol request from stdin, writes one response to stdout and
+// Command stack-improve is the improve extension of the cycle stage (docs/design/improve.md).
+// It reads the extension protocol request from stdin, writes one response to stdout and
 // progress to stderr, and never answers block.
 package main
 

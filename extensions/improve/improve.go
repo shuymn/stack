@@ -1,4 +1,4 @@
-// Package improve is the stack-improve extension (docs/design/phase3-cycle.md §3.4): off until the
+// Package improve is the stack-improve extension (docs/design/improve.md): off until the
 // owner enables it, it makes at most one model attempt per ISO week on the public evidence observe
 // wrote, under one run lock, and publishes a change only as one pull request after every gate
 // passed. It answers the cycle stage with pass or warn, never block.
@@ -49,7 +49,7 @@ const (
 	maxFindings = 50
 )
 
-// Time budget (design §3.9).
+// Time budget (docs/design/improve.md).
 const (
 	defaultBudget       = 29 * time.Minute
 	defaultReserve      = 60 * time.Second
@@ -61,7 +61,7 @@ const (
 	defaultStep         = 60 * time.Second
 )
 
-// limits are the time budget; zero values take the §3.9 defaults. Tests shorten them.
+// limits are the time budget; zero values take the docs/design/improve.md defaults. Tests shorten them.
 type limits struct {
 	budget, reserve time.Duration
 	// final is what cleanup leaves for the stamp and the response: the worktree removal runs inside
@@ -131,7 +131,7 @@ func (o Options) withDefaults() Options {
 		o.Now = time.Now
 	}
 	if o.Location == nil {
-		o.Location = time.Local //nolint:gosmopolitan // the week is the owner's local week (design §9 D2)
+		o.Location = time.Local //nolint:gosmopolitan // the week is the owner's local week (docs/design/improve.md)
 	}
 	if o.Stderr == nil {
 		o.Stderr = io.Discard

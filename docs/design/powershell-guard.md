@@ -13,7 +13,7 @@ of home or a drive root) pass through `PowerShell`.
 
 In scope: the raw-merge, secrets, gh-publish and rmroot rules for `tool_name` `PowerShell` on every host the tool
 runs on (Windows, and Linux, macOS and WSL where Claude Code enables it), and the replay of `PowerShell` calls by
-`stack-observe` ([Replay (owned by observe)](#replay-owned-by-observe)). The owner's settings put `PowerShell` in
+`stack-observe` ([`observe.md`](observe.md#replay-of-pretooluse-decisions)). The owner's settings put `PowerShell` in
 both matchers ([`guard.md`](guard.md#two-hooks)); without it a `PowerShell` call reaches no rule and is allowed.
 
 Out of scope: a full PowerShell parser; `CLAUDE_ENV_FILE` and `STACK_SESSION_ID` in PowerShell-only sessions
@@ -388,14 +388,6 @@ allowed by the call rules (secrets still scans the text):
   need a `..` collapse (`.git/hooks/..`).
 - **secrets:** deliberate obfuscation (a backtick in a name, built strings).
 
-## Replay (owned by observe)
-
-`stack-observe` replays each `PowerShell` call it selects for replay like a `Bash` call: through both hooks, or
-through `stack` alone with a `replay-hook-missing` finding when `stack-guard` is not on `PATH`. A
-`PowerShell` call counts as replayable only with a non-empty string `command`; a call with no `command` is not
-replayable and reaches neither hook. Which calls are selected (working directory, duplicates, limits, missing hooks)
-is `stack-observe`'s replay contract.
-
 ## Decisions
 
 - **Settled: a bounded recognizer, an approved exception to the parser rule** ([`guard.md`](guard.md#decisions)).
@@ -493,4 +485,3 @@ Every allow case of these tests is paired with a deny case that differs only in 
 | PS-8 | When a `PowerShell` command matches no rule, both hooks shall print nothing: `Get-Content README.md`, `Remove-Item -Recurse .\build`, `gh pr view 5`, `echo "gh pr merge"`, `git status; git diff --stat`, each next to its deny pair. | `internal/guard.TestGolden`, `extensions/guard.TestGolden` |
 | PS-9 | `PowerShell` path resolution shall follow [Path resolution](#path-resolution): no Git Bash forms, `\x` and `/x` on the working directory's drive on Windows, `C:x` unknown, `~` forms per host and unknown without a home, and Windows comparison only with the Windows rule. | `internal/paths.TestResolvePowerShell` |
 | PS-10 | Where a PowerShell engine is installed, the recognizer shall return, for each case, exactly the calls the engine's own parser finds at the recognized positions and in the nested scripts, with the engine's static argv (and command kind outside nested scripts), and the native argv a program receives, except the compared-by-name differences of [Decisions](#decisions): the stub's value of a home `~` word and the ambiguous region are not compared. | `internal/powershell.TestOracle` (only with `STACK_PS_ORACLE=1`, the non-required `powershell-oracle` CI job), `internal/powershell.TestMergeDeclared` and `internal/powershell.TestVerdictNestedUndecided` (the declaration update and an undecidable nested position; neither asserts argv equality); `manual` on a Windows machine ([Checking on a Windows machine](#checking-on-a-windows-machine)) |
-| PS-11 | When observe replays a `PowerShell` tool call it selected for replay, it shall replay it like a `Bash` call, through both hooks (through `stack` alone with `replay-hook-missing` when `stack-guard` is absent); a `PowerShell` call with no `command` shall not be replayable and shall reach neither hook. | `extensions/observe.TestReplayRealHookPowerShell`, `extensions/observe.TestReplayPowerShellPayloads`; the absent-hook path: `extensions/observe.TestReplayHooks` |

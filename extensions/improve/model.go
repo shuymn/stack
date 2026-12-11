@@ -25,7 +25,7 @@ const (
 	effort    = "xhigh"
 	fileTools = "Read,Edit,Write,Grep,Glob"
 	// modelSettings turns auto memory off and blocks file-tool reads and writes outside the
-	// working directory (design §3.4 step 9).
+	// working directory (docs/design/improve.md step 9).
 	modelSettings = `{"autoMemoryEnabled":false,"permissions":` +
 		`{"blockReadsOutsideWorkingDirectories":true,"blockWritesOutsideWorkingDirectories":true}}`
 	// outputSchema is the legacy result schema (improve.py:88-92).
@@ -175,7 +175,7 @@ func decodeOutput(v any) *modelOutput {
 	return &out
 }
 
-// claudeArgs is the argv of the model call (design §3.4 step 9).
+// claudeArgs is the argv of the model call (docs/design/improve.md step 9).
 func claudeArgs() []string {
 	return []string{
 		"-p", "--setting-sources", "user", "--strict-mcp-config", "--tools", fileTools,

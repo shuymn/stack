@@ -112,16 +112,6 @@ Moved to [audit-due.md](audit-due.md): [Behaviour](audit-due.md#behaviour) and
 
 Moved to [audit-due.md#what-shuymndotfiles-owns](audit-due.md#what-shuymndotfiles-owns).
 
-### 4.10 What v11 overrides in the phase designs
-
-- `docs/design/phase3-cycle.md`: §3.1's tool list and §3.4 step 12.5 call `stack-public check`; I10 runs the real
-  `stack-public` instead of `stack check public` (§7 PR 7). §3.3 replay and O6 pipe
-  each call to `stack` and `stack-guard` at once; a recorded rule either denies is unchanged, otherwise the
-  replayed decision is the first deny (`stack`, then `stack-guard`) or `no-deny`; a `stack guard (<rule>)` or
-  `stack-guard (<rule>)` reason names the same rule, and only an error tool result is a recorded deny. With
-  `stack-guard` not on `PATH` a warn finding `replay-hook-missing` names it and a recorded deny of a rule
-  `stack-guard` holds (all but raw-merge) is `not-comparable`.
-
 ## 5. Decisions
 
 ### 5.1 Tool-use gate (#30 "To decide" 1)
@@ -252,7 +242,7 @@ Moved to [audit-due.md#decisions](audit-due.md#decisions).
 | P12 | Moved to [compaction.md](compaction.md#contract-checks) CMP-5. | | | |
 | P13 | Moved to [extensions.md](extensions.md#contract-checks) EXT-1. | | | |
 | P14 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-6. | | | |
-| P15 | Each stage shall fire at every call site of [extensions.md](extensions.md#stages), except where its deadline rule skips it. | #30 stage table | one request per call site in the stub's log | a logging stub selected at every stage and in `[merge].message_checks` in a temporary config: `kit open`, `/compact` (well inside the hook's time), `pr merge --body` and the merge itself on a scratch PR, `stack run cycle`, `stack run merged` |
+| P15 | Merged into [extensions.md](extensions.md#contract-checks) EXT-1, [compaction.md](compaction.md#contract-checks) CMP-5, [merge.md](merge.md#contract-checks) MRG-6 and [cycle.md](cycle.md#contract-checks) CYC-2 (each call site). | | | |
 | P16 | Before PR 10 is installed, its wiring shall deny the four moved rules through `stack-guard` alone and check merge messages through `stack-public`. | #30 acceptance 5, §5.4 | `stack-guard (<rule>): ` denies; raw merge denied by `stack guard (raw-merge): `; `pr merge --body <home path>` refused by `public` before `gh` | an isolated Claude Code config with PR 10's `stack` build, the `stack-guard` entry and PR 9's `config.toml` (`message_checks = ["public"]`): the P7 checks and a scratch-PR merge with a home path in `--body` |
 
 ### 9.2 Plan layer
@@ -279,7 +269,7 @@ Moved to [audit-due.md#decisions](audit-due.md#decisions).
 | C18 | Moved to [guard.md](guard.md#contract-checks) GRD-5. | | |
 | C19 | Moved to [merge.md](merge.md#contract-checks) MRG-9. | | |
 | C20 | Core shall not import or name any content check. | `depguard` + `cli.TestCommands` | `check public` absent from usage; `internal/publictext` gone; `go list -deps ./cmd/stack` has no `tdewolff`; `extensions/` other than `guard` still denied `internal/`; P3's zero-extension checks |
-| C21 | Improve shall publish only after `stack-public check` passes on the pinned OID and fixed texts. | phase 3 I10 (`improve.TestPublicCheck` with the real `stack-public` built in `TestMain`) | I10's existing assertions with `stack-public`; `stack-public` absent from `PATH` → `failed:check`, and the fake Codex, `git push` and `gh pr create` logs are empty |
+| C21 | Moved to [improve.md](improve.md#contract-checks) IMP-10. | | |
 
 The repository-discovery claim moved to [cli-config.md](cli-config.md#contract-checks) CFG-8.
 

@@ -1,4 +1,4 @@
-// Package observe is the stack-observe extension (docs/design/phase3-cycle.md §3.3): it recomputes a
+// Package observe is the stack-observe extension (docs/design/observe.md): it recomputes a
 // fixed 7-day window of evidence on every run, writes ~/.local/state/stack/observe/latest.json and
 // answers the cycle stage with pass or warn, never block.
 //
@@ -47,7 +47,7 @@ const (
 
 const (
 	window = 7 * 24 * time.Hour
-	// defaultBudget and defaultReserve are the §3.9 observe deadline and its reserve for
+	// defaultBudget and defaultReserve are the observe deadline (docs/design/observe.md) and its reserve for
 	// latest.json and the response.
 	defaultBudget  = 5 * time.Minute
 	defaultReserve = 20 * time.Second
@@ -59,7 +59,7 @@ const (
 	maxExcerpts  = 3
 	latestSchema = 1
 
-	// §3.9 limits: gh calls 60 s each, the hook's own 5 s settings timeout, 4 replays at a time,
+	// Limits (docs/design/observe.md): gh calls 60 s each, the hook's own 5 s settings timeout, 4 replays at a time,
 	// 100,000 payloads.
 	defaultGhTimeout     = 60 * time.Second
 	defaultGitTimeout    = 10 * time.Second
@@ -106,7 +106,7 @@ type Options struct {
 	// Stderr receives progress lines; nil discards them.
 	Stderr io.Writer
 
-	// Test seams and limits; zero means the §3.9 values.
+	// Test seams and limits; zero means the docs/design/observe.md values.
 	ghTimeout     time.Duration
 	gitTimeout    time.Duration
 	replayTimeout time.Duration
@@ -142,7 +142,7 @@ type Item struct {
 
 // Source is the status of one source in latest.json.
 //
-//nolint:tagliatelle // latest.json uses snake_case (design §3.3).
+//nolint:tagliatelle // latest.json uses snake_case (docs/design/observe.md).
 type Source struct {
 	Status  string `json:"status"`
 	Files   int    `json:"files"`
@@ -164,7 +164,7 @@ type Tally struct {
 
 // ReplayTotals counts the replay of recorded PreToolUse decisions.
 //
-//nolint:tagliatelle // latest.json uses snake_case (design §3.3).
+//nolint:tagliatelle // latest.json uses snake_case (docs/design/observe.md).
 type ReplayTotals struct {
 	Compared      int `json:"compared"`
 	Changed       int `json:"changed"`
@@ -172,13 +172,13 @@ type ReplayTotals struct {
 	Unrecoverable int `json:"unrecoverable"`
 	TruncatedCap  int `json:"truncated_cap"`
 	TruncatedTime int `json:"truncated_time"`
-	// ChangedByKind splits changed by the three change kinds of §3.3 replay step 3.
+	// ChangedByKind splits changed by the three change kinds of docs/design/observe.md.
 	ChangedByKind ChangeKinds `json:"changed_by_kind"`
 }
 
 // ChangeKinds counts replay changes per kind.
 //
-//nolint:tagliatelle // latest.json uses snake_case (design §3.3).
+//nolint:tagliatelle // latest.json uses snake_case (docs/design/observe.md).
 type ChangeKinds struct {
 	NewDeny     int `json:"new_deny"`
 	LostDeny    int `json:"lost_deny"`
@@ -302,7 +302,7 @@ func (o Options) withDefaults() Options {
 		o.Now = time.Now
 	}
 	if o.Location == nil {
-		o.Location = time.Local //nolint:gosmopolitan // ledger days are the owner's local days (design §2)
+		o.Location = time.Local //nolint:gosmopolitan // ledger days are the owner's local days (docs/design/observe.md)
 	}
 	if o.Budget <= 0 {
 		o.Budget = defaultBudget

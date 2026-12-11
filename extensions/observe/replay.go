@@ -46,8 +46,8 @@ var hookArgs = []string{"hook", "claude", "pre-tool-use"}
 
 // replay pipes each recorded guard-wired call to both installed hooks, `stack hook claude
 // pre-tool-use` and `stack-guard hook claude pre-tool-use` (docs/design/guard.md,
-// docs/design/core-stages.md §4.10), and compares their decisions with the one recorded in the
-// transcript (design §3.3 replay). Without stack-guard on PATH the calls replay through stack only and a warn finding
+// docs/design/observe.md), and compares their decisions with the one recorded in the
+// transcript (docs/design/observe.md). Without stack-guard on PATH the calls replay through stack only and a warn finding
 // names it (judge).
 func (s *state) replay(st *Source) error {
 	stack, err := s.o.LookPath("stack")
@@ -295,7 +295,7 @@ func readInput(c *toolCall) (json.RawMessage, error) {
 	return nil, errChanged
 }
 
-// replayedDecision reads the hook's answer (design §3.3 replay step 2). Output not read in full
+// replayedDecision reads the hook's answer (docs/design/observe.md). Output not read in full
 // (stderr past its cap, pipes cut) may hide a `stack hook:` line, so it is not comparable.
 func replayedDecision(out outcome) string {
 	if !out.ok() || out.stderrCut {

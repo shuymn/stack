@@ -32,20 +32,11 @@ Moved to [kits.md#attention-items](kits.md#attention-items) (the warning at `kit
 
 ### 5.1 Improve writing guide
 
-A target repository can supply the rules for editing its own files: `phase3-cycle.md` §3.4 step 3 and I7 state the
-`writing` key of `.stack/improve.toml`, read from the pinned base commit, kept outside the editable `paths`, with the
-embedded `writing.md` as the fallback when the key is absent. `shuymn/dotfiles` sets it to `.stack/writing.md`, so an
-edit takes effect at the next run after it merges. Revisit the decision if a second target wants the same rules (a
-shared default in `stack-improve` fits that better) or improve stops editing agent instructions; removing the
-embedded fallback would change the prompt of every target without the key, so it is the owner's decision.
+Moved to [improve.md#decisions](improve.md#decisions).
 
 ### 5.2 Cycle summary files
 
-`shuymn/dotfiles` owns the cycle wrapper's summary files and their validation, freshness and display rules; see its
-`docs/stack-cycle.md`. [`cli-config.md`](cli-config.md#file-locations) reserves the directory so no `stack` file lands there, and
-`phase3-cycle.md` owns the extension protocol and the `observe/latest.json` contract. Revisit the decision if a
-reader outside `shuymn/dotfiles` needs the summary or `stack` gains its own scheduled runner; having
-`stack run cycle` write the files would be a public behaviour change for the owner to decide.
+Moved to [cycle.md#decisions](cycle.md#decisions).
 
 ## 6. Accepted limits
 

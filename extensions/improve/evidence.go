@@ -18,7 +18,7 @@ const (
 )
 
 // item is the part of an observe latest.json item improve reads (schema in
-// extensions/observe, design §3.3).
+// extensions/observe, docs/design/observe.md).
 type item struct {
 	ID         string `json:"id"`
 	Signal     string `json:"signal"`
@@ -54,7 +54,7 @@ func latestPath(home string) string {
 	return filepath.Join(home, ".local", "state", "stack", "observe", "latest.json")
 }
 
-// readEvidence applies design §3.4 step 6 to latest.json at now.
+// readEvidence applies docs/design/improve.md step 6 to latest.json at now.
 func readEvidence(path string, now time.Time) evidence {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
