@@ -25,7 +25,7 @@ Files in a kit dir:
 | `NORTH.md`, `state.md` | the orchestrator | kit context, compact restore, `stack-audit-due` | [Kit context](#kit-context); content and headings: the hiden skill in `shuymn/dotfiles` |
 | `attention/items.json` | the orchestrator | kit context, compact restore | [Attention items](#attention-items) |
 | `bin/board` | the orchestrator, optional | kit context, compact restore | [Kit context](#kit-context), [`compaction.md`](compaction.md#boards) |
-| `active-references.txt` | the orchestrator, optional | the second SessionStart hook only | [`compaction.md`](compaction.md#active-references) |
+| `active-references.txt` | the orchestrator, optional | interpreted as a declaration by the second SessionStart hook only | [`compaction.md`](compaction.md#active-references) |
 | `audit-due.json` | `stack-audit-due` | `stack-audit-due` | [`core-stages.md` §4.7](core-stages.md#47-stack-audit-due-merged-extension) |
 
 ## Opening and closing a kit
@@ -58,8 +58,9 @@ no context; the caller reruns the whole command. No command retries by itself.
 
 `stack` serialises its reads and writes of a session's kit list through an exclusive OS lock on `<id>.lock`, per
 lower-cased session id. The OS releases the lock when its holder exits, so nothing reclaims a stale lock, and the
-lock file stays. A write replaces the whole list at once; an emptied list is deleted. No command deletes the list or
-the lock file of a session that has ended: the files are tiny, and a list of an abandoned session persists.
+lock file stays. A write replaces the whole list at once; an emptied list is deleted. A session's end triggers no
+cleanup: the files are tiny, and the list and lock file of an abandoned session persist until a `kit close` with that
+session id removes its last slug (the lock file stays even then).
 
 Programs that cannot run `stack` (a Claude Code hook, an agent limited to file tools) may read the list directly.
 The format below is stable; changing it is a breaking change.
@@ -117,8 +118,10 @@ the handover body keeps any CR inside it. The items body is built from the rules
   `[board exit N: <last stderr line or "no output">]` when it exits non-zero or leaves no output after that removal
   (also with exit 0). A board that fails to start or times out holds `[board failed: <error>]` or
   `[board timed out]` instead.
-- **Board deadline:** at `kit open` one deadline of 40 s starts before the kit's files are read and covers the board
-  run. The board lookup and, after a kill, up to 2 s of pipe reaping are outside it. The compact restore has its own
+- **Board deadline:** at `kit open` one deadline of 40 s starts before the kit's files are read. The board lookup
+  runs on that clock but cannot be interrupted: a runnable board found after the deadline is not launched and leaves
+  `[board skipped: deadline]`. A running board is killed at the deadline. After the board exits, killed or not, `stack`
+  waits up to 2 s for pipes a descendant still holds, which can end after the deadline. The compact restore has its own
   board rules ([`compaction.md`](compaction.md#boards)).
 
 ### Attention items
@@ -228,7 +231,7 @@ points here for the format.
 
 | ID | Claim (EARS) | Tests |
 |---|---|---|
-| KIT-1 | When `stack kit open` runs with a valid `STACK_SESSION_ID`, it shall record the slug once in that session's kit list, in the order slugs were added, and `stack kit close` shall remove it and delete an emptied list; one session id in either letter case shall name one list, updates shall be serialised across processes, and a reader shall skip blank, invalid and repeated lines and read CRLF as LF. If the lock is held past the timeout, then `kit open` and `kit close` shall exit 1 with the lock message, change nothing and print no context. If the slug or a set session id is invalid, then both shall exit 2 and write nothing. While `STACK_SESSION_ID` is unset, `kit open` shall print the context, warn on stderr, record nothing and exit 0, and `kit close` shall exit 2. | `internal/kit.TestStore` (mixed-case ids, serially), `internal/kit.TestStoreProcesses` (concurrency with same-case ids), `internal/kit.TestStoreReadsCRLFAndSkipsInvalidLines`, `internal/kit.TestStoreTempFileIsUnique`, `internal/kit.TestStoreRejectsInvalidInput`, `internal/cli.TestKitOpenClose`, `internal/cli.TestKitLocked`, `internal/cli.TestKitInvalidInput`, `internal/cli.TestKitOpenWithoutSessionID` |
+| KIT-1 | When `stack kit open` runs with a valid `STACK_SESSION_ID`, it shall record the slug once in that session's kit list, in the order slugs were added, and `stack kit close` shall remove it and delete an emptied list; one session id in either letter case shall name one list, updates shall be serialised across processes, and a reader shall skip blank, invalid and repeated lines and read CRLF as LF. If the command's own lock is held past the timeout, then `kit open` and `kit close` shall exit 1 with the lock message, change nothing and print no context. If the slug is invalid, then both shall exit 2 with a diagnostic on stderr and write nothing; if a set session id is invalid, then `kit open` shall do the same. While `STACK_SESSION_ID` is unset, `kit open` shall print the context, warn on stderr, record nothing and exit 0, and `kit close` shall exit 2. | `internal/kit.TestStore` (mixed-case ids, serially), `internal/kit.TestStoreProcesses` (concurrency with same-case ids), `internal/kit.TestStoreReadsCRLFAndSkipsInvalidLines`, `internal/kit.TestStoreTempFileIsUnique`, `internal/kit.TestStoreRejectsInvalidInput`, `internal/cli.TestKitOpenClose`, `internal/cli.TestKitLocked`, `internal/cli.TestKitInvalidInput`, `internal/cli.TestKitOpenWithoutSessionID` |
 | KIT-2 | The renderer shall select the handover of the first active `[handover]` entry in file order (`HERDR_ENV` active only when `1`, a relative path under the config file's directory) and render unreadable parts as markers. | `internal/kit.TestRender` |
 | KIT-3 | The kit context shall render a state file of any size without size-based truncation or a size note, after the normalization of [Kit context](#kit-context). | `internal/kit.TestRender`, `internal/cli.TestKitOpenClose` |
 | KIT-4 | The renderer shall render the items whose `role` is exactly `orchestrator` or `all` and whose `rule` is a string, in file order, and render no items block for a malformed file. | `internal/kit.TestRenderStateAndItems`, `internal/kit.TestRenderNewKit`, `internal/kit.TestItemsDiagnostics` |

@@ -59,7 +59,8 @@ On `compact` the first hook builds the restore from:
 - **Boards:** each restored kit's board, as [Boards](#boards) states.
 - **`entry` results:** last, as [Entry at compaction](#entry-at-compaction) states.
 
-An unreadable kit file loses only its part. A broken transcript loses the brief, and with it the marker signal of
+An unreadable kit file loses only its part. A transcript that breaks before the first prompt is found loses the
+brief, and with it the marker signal of
 [worker detection](#worker-detection): a worker detected only by its marker then gets neither rules nor brief, while one
 detected by `cwd` or `agent_type` keeps its rules.
 
@@ -99,9 +100,10 @@ Boards run in list order after the handover is budgeted and before the `entry` r
   sized for the 1 MiB output cap; otherwise it is not launched and leaves `[board omitted: context limit: <path>]`,
   even when its actual output would have fit;
 - one deadline of 40 s covers all boards, starting when the board phase begins (after the kits, brief and handover
-  are placed); once it passes, a runnable board that clears the space check is not launched and leaves
-  `[board skipped: deadline]`; a running board is killed at the deadline. The board lookups and, after a kill, up to
-  2 s of pipe reaping are outside it;
+  are placed). Board lookups run on that clock but cannot be interrupted; once the deadline has passed, a runnable
+  board that clears the space check is not launched and leaves `[board skipped: deadline]`. A running board is killed
+  at the deadline. After a board exits, killed or not, `stack` waits up to 2 s for pipes a descendant still holds,
+  which can end after the deadline;
 - a board's leading repeat of the state of any restored kit is dropped.
 
 Each marker appears only when it fits.
@@ -223,7 +225,7 @@ kit's other pieces are budgeted independently. An agent that misses a kit's stat
 
 A kit may hold a declaration, `active-references.txt`: the files the orchestrator declares as the rules of the step
 in progress, each one an active reference. The second hook emits them at compaction, each whole when it fits.
-`kit open`, the first hook and `stack-audit-due` never read the declaration.
+`kit open`, the first hook and `stack-audit-due` never interpret the file as a declaration.
 
 The orchestrator writes the declaration. At a step change it clears it first, settles the next step in `state.md`,
 then writes the new list, so a compaction between the two finds no declaration rather than the previous step's.
@@ -355,7 +357,7 @@ The owner's Claude Code settings (`shuymn/dotfiles`) wire both commands; the lim
 | CMP-1 | When any SessionStart event with a valid id fires and `CLAUDE_ENV_FILE` is provided, the first hook shall append the export line unless the file's last line naming `STACK_SESSION_ID` is already it; it shall print nothing except on `compact`. | `internal/session.TestExport`, `internal/cli.TestSessionStart` |
 | CMP-2 | When the source is `compact`, the first hook shall restore the kits recorded under that session id whose dirs exist; a lock not taken within 1 s shall leave `[kits omitted: .kits locked]` and still restore the worker part. | `internal/session.TestCompact` (the lock is held throughout; the 1 s wait is verified in code, not measured) |
 | CMP-3 | When a worker session compacts, the first hook shall restore its rules and original brief within 9,500 UTF-16 units in the priority of [Budget](#budget), each whole when it fits, else cut with `[...cut N chars]`, else its omitted marker when that fits, else nothing. | `internal/session.TestWorker`, `internal/session.TestMultiKitReservation`, `internal/session.TestReservedMarkers`, `internal/session.TestBudgetUTF16` |
-| CMP-4 | The compact restore shall emit the tags and markers of [Output](#output) within 9,500 UTF-16 units, each piece whole, cut, replaced by its omitted marker or absent as [Budget](#budget) states; an unreadable kit file or a broken transcript shall lose only its own part (a worker detected by `cwd` or `agent_type`); other sources shall print nothing. | `internal/session.TestWorker`, `internal/session.TestCompact`, `internal/session.TestReservedMarkers`, `internal/session.TestMultiKitReservation`, `internal/session.TestBudgetUTF16`, `internal/session.TestBoards`, `internal/session.TestEntryOmittedMarker`, `internal/session.TestExport`, `internal/session.TestRestoreMarkers`, `internal/session.TestCompactEntryMarkers` |
+| CMP-4 | The compact restore shall emit the tags and markers of [Output](#output) within 9,500 UTF-16 units, each piece whole, cut, replaced by its omitted marker or absent as [Budget](#budget) states; an unreadable kit file or a broken transcript shall lose only its own part (a worker detected by `cwd` or `agent_type`); other sources shall print nothing on stdout. | `internal/session.TestWorker`, `internal/session.TestCompact`, `internal/session.TestReservedMarkers`, `internal/session.TestMultiKitReservation`, `internal/session.TestBudgetUTF16`, `internal/session.TestBoards`, `internal/session.TestEntryOmittedMarker`, `internal/session.TestExport`, `internal/session.TestRestoreMarkers`, `internal/session.TestCompactEntryMarkers` |
 | CMP-5 | When the compact restore restored at least one kit, `[stages].entry` is not empty and the runner's deadline is at least 1 s away, the first hook shall check the whole name list once and, only when every name is valid, look up the names and run the runnable ones in one `entry` stage with the restored kits and the payload's session id, place each result after the boards within the budget without changing the restore, and start no further extension once the deadline has passed; with an empty `[stages].entry` it shall run no extension. | `internal/session.TestCompactEntry`, `internal/session.TestCompactEntryDeadline`, `internal/session.TestCompactEntryBudget`, `internal/session.TestCompactEntryMarkers` (an invalid name starts nothing; that the lookup does not run first is verified in code) |
 | CMP-6 | The first hook shall not write any attention-item diagnostic, to its output or to stderr, also with `STACK_DEBUG=1`. | `internal/cli.TestSessionStartItems` |
 | CMP-7 | When a restored kit's declaration lists readable files, the second hook shall emit one `active-reference` block per distinct resolved path that fits, in kit then declaration order, each naming its kit before its path and holding the rendered file, for any declared file name. | `internal/session.TestReferencesCompact` |
@@ -369,4 +371,4 @@ The owner's Claude Code settings (`shuymn/dotfiles`) wire both commands; the lim
 | CMP-15 | If the list lock is not taken within 1 s, the second hook shall print `[active references omitted: .kits locked]`; if the list cannot be read, `[active references omitted: .kits unreadable]`; in both cases it shall exit 0. | `internal/cli.TestSessionStartReferencesKits` (the lock is held throughout; the 1 s wait is verified in code, not measured) |
 | CMP-16 | A kit whose dir vanished after the list read shall be skipped silently; another open failure shall show `[unreadable: <kit dir>]`. | `internal/session.TestReferencesVanishedKit` |
 | CMP-17 | `stack hook claude session-start-references` shall print the compact output through the CLI, use the configured kit root, fall back to the defaults on a broken `config.toml`, and exit 0 with no stdout on an undecodable payload. | `internal/cli.TestSessionStartReferences`, `internal/cli.TestSessionStartReferencesKitRoot` |
-| CMP-18 | Core shall not read the declaration at `kit open` or in the compact restore: with no board and no `entry` extension whose output depends on it, adding or removing a declaration shall change neither the `kit open` output nor the compact restore (same build, compared before and after). | `internal/session.TestCompactIgnoresDeclaration`, `internal/cli.TestKitOpenIgnoresDeclaration` |
+| CMP-18 | `kit open` and the compact restore shall not interpret `active-references.txt` as a declaration: while every rendered input (kit files, handover, worker body, transcript) and every board and `entry` result stays unchanged, adding or removing a declaration shall change neither the `kit open` output nor the compact restore (same build, compared before and after). | `internal/session.TestCompactIgnoresDeclaration`, `internal/cli.TestKitOpenIgnoresDeclaration` |
