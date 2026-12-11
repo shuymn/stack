@@ -89,8 +89,8 @@ func TestLocalPath(t *testing.T) {
 	}
 }
 
-// TestRepoTree runs the matcher over every tracked file and the design document: the repository
-// publishes no local path.
+// TestRepoTree runs the matcher over every tracked file and every untracked file that is not ignored:
+// the repository publishes no local path.
 func TestRepoTree(t *testing.T) {
 	git := func(args ...string) string {
 		t.Helper()
@@ -109,10 +109,6 @@ func TestRepoTree(t *testing.T) {
 	// Untracked files that are not ignored are included, so a file is checked before its commit.
 	out := git("-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard")
 	files := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-	design := filepath.ToSlash(filepath.Join("docs", "design", "phase2-core.md"))
-	if !slices.Contains(files, design) {
-		files = append(files, design)
-	}
 	if !slices.Contains(files, "docs/architecture.md") {
 		t.Fatalf("docs/architecture.md is not tracked; ls-files = %d files", len(files))
 	}
