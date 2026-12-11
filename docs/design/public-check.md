@@ -131,16 +131,17 @@ the response cannot be written (core then records a `warn`).
 
 | Mode | Clock | Limit | When exceeded |
 |---|---|---|---|
-| stage | from the start of the `stack-public` process | 100 s for its git work: the outbound stage's 120 s, less core's 2 s pipe-reaping allowance and 18 s kept for the killed git to exit and the response to be written | `block` with the hits found so far and the error `the check did not finish by its deadline (1m40s): …` |
+| stage | from the start of its response handling, after process start and the home lookup | 100 s for its git work, as a context deadline: the outbound stage's 120 s, less core's 2 s pipe-reaping allowance and 18 s kept for the killed git to exit and the response to be written | `block` with the hits found so far and the error `the check did not finish by its deadline (1m40s): …` |
 | stage | — | response under 512 KiB: hit lines in scan order while the encoded response stays under 512 KiB less 16 KiB kept for the error line, the trailer and the envelope; each hit line cut to 1,000 bytes on a UTF-8 boundary | later hits are left out and the context ends with `check public: N more hits`; at least one hit line is always kept, so a hit is always a valid `block` |
 | CLI | each git call | 10 min | git is killed; exit 2 |
 | CLI | — | no output cap: every hit is printed | — |
 
 Two clocks apply in stage mode. Core's 120 s outbound deadline is shared by every extension of the stage run and
 starts with the stage ([`extensions.md`](extensions.md#limits-and-failures)); `stack-public`'s own 100 s starts when
-`public` starts and bounds only its git work. The request, `safety.toml` and the private-terms file are read
+`public` begins handling the request, after its process start and home lookup, and is a context deadline for its
+git calls only; a killed git's pipe cleanup can run past it. The request, `safety.toml` and the private-terms file are read
 without a deadline, as local files of the owner's, so a stalled local read can still run into core's deadline. When
-`public` runs first, its git work stops at most about 100 s into the stage, and the 18 s reserve is meant to let it
+`public` runs first, its git calls are cancelled about 100 s after it began handling the request, and the 18 s reserve is meant to let it
 answer before core's 120 s deadline; the reserve is an intent, not a guarantee, since process start, local reads,
 the scan of the texts and writing the response also take time, and core's shared deadline can still expire first
 and turn `public` into a `warn` (at `stack pr merge`, a refusal). When it runs later, it has only what the
