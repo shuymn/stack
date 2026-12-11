@@ -67,9 +67,7 @@ func TestContractTags(t *testing.T) {
 			tables[doc] = c.readTable(t, root, doc, report)
 		}
 	}
-	checkHeaders(t, root, architectureDoc, tables[architectureDoc], report)
-	for _, name := range readDir(t, root, "docs/design", ".md") {
-		doc := "docs/design/" + name
+	for _, doc := range markdownDocs(t, root) {
 		checkHeaders(t, root, doc, tables[doc], report)
 	}
 	if len(c.ids) == 0 {
@@ -137,6 +135,27 @@ func checkHeaders(
 	}
 }
 
+func markdownDocs(t *testing.T, root string) []string {
+	t.Helper()
+	var docs []string
+	err := fs.WalkDir(os.DirFS(root), ".", func(rel string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.IsDir() && rel != "." && rel != "docs" && !strings.HasPrefix(rel, "docs/"):
+			return fs.SkipDir
+		case d.Type().IsRegular() && strings.HasSuffix(rel, ".md") &&
+			(rel == "README.md" || strings.HasPrefix(rel, "docs/")):
+			docs = append(docs, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return docs
+}
+
 func mappedDocs(prefixes map[string]string) []string {
 	var docs []string
 	for _, doc := range prefixes {
@@ -168,7 +187,7 @@ type tableRow struct {
 	line string
 }
 
-func isTableLine(line string) bool { return strings.HasPrefix(line, "|") }
+func isTableLine(line string) bool { return strings.HasPrefix(strings.TrimLeft(line, " \t"), "|") }
 
 func firstTable(
 	lines []string,
@@ -202,8 +221,16 @@ func firstTable(
 		return 0, nil
 	}
 	var rows []tableRow
-	for j := i + 2; j < len(lines) && isTableLine(lines[j]); j++ {
-		rows = append(rows, tableRow{at: location{rel, j + 1}, line: lines[j]})
+	ended := false
+	for j := i + 2; j < len(lines) && !strings.HasPrefix(lines[j], "#"); j++ {
+		switch line := strings.TrimLeft(lines[j], " \t"); {
+		case line == "":
+			ended = true
+		case isTableLine(line) && !ended:
+			rows = append(rows, tableRow{at: location{rel, j + 1}, line: line})
+		default:
+			report(location{rel, j + 1}, "the %q section continues after its table", heading)
+		}
 	}
 	return i + 1, rows
 }
