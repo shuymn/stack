@@ -151,7 +151,7 @@ directory (`cat key`) or through a symlink elsewhere ([Static scope](#static-sco
 `stack-guard`. For each `gh` call, the argv is parsed as `gh` parses it (below), and the inspected inputs of the
 table are collected. A local-path hit of the [shared matcher](public-check.md#local-path-matcher) in any of them
 denies; private terms are not checked here. Body files (`--body-file F` and the like, `-F k=@F`, `--input F`) are
-read whole, with no size cap, when they are regular files: an absolute path as written, or, in a Bash command, an unquoted `~/…` with a known home (under PowerShell a `~` operand of a native `gh` call is not judged), whether or not the working
+read whole, with no size cap, when they are regular files: an absolute path as written, or, in a Bash command, an unquoted `~/…` with a known home (under PowerShell the same on macOS and Linux; on Windows a `~` operand of a native `gh` call is not judged), whether or not the working
 directory is known; a relative path against the call's known working directory; a stdin `< F` against the working
 directory where the redirect stands ([Bash command analysis](#bash-command-analysis)). A relative path under an
 unknown working directory, an unreadable file or anything that is not a regular file (a FIFO, a device, a directory:
