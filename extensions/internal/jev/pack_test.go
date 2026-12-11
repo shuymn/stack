@@ -111,7 +111,7 @@ func lines(prefix string, n int) string {
 	return b.String()
 }
 
-//nolint:gocyclo,maintidx // one subtest per packing claim of C3
+//nolint:gocyclo,maintidx // one subtest per packing claim of JEV-3
 func TestPack(t *testing.T) {
 	t.Run("25 KiB texts with a small diff go whole", func(t *testing.T) {
 		units := []Unit{{Name: "a.go", Text: "+x\n"}, {Name: "b.go", Text: "-y\n"}}

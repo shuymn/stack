@@ -15,7 +15,7 @@ import (
 // observeVersion is the latest.json schema classify reads.
 const observeVersion = 1
 
-// Freshness bounds of the observe file (§3.2 Input).
+// Freshness bounds of the observe file (jev-classify.md#input).
 const (
 	staleAfter  = 24 * time.Hour
 	futureAfter = 5 * time.Minute
@@ -78,7 +78,7 @@ func observePath(home string) string {
 	return filepath.Join(home, ".local", "state", "stack", "observe", "latest.json")
 }
 
-// readObserve reads and checks the observe file against the clock (§3.2 Input).
+// readObserve reads and checks the observe file against the clock (jev-classify.md#input).
 func readObserve(path string, now time.Time) (*Observe, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

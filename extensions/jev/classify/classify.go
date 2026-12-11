@@ -1,4 +1,4 @@
-// Package classify is the jev-classify cycle extension (docs/design/phase4-jev.md §3.2): it reads
+// Package classify is the jev-classify cycle extension (docs/design/jev-classify.md): it reads
 // the week's owner replies from observe's latest.json, resolves each to the turn it answers, asks
 // Jev what each reply does, checks the qualified ones against their project's memory index and
 // writes a local report. It is report-only: it never blocks, never feeds improve, and with no key
@@ -22,7 +22,7 @@ import (
 // name prefixes context lines and names the ledger's extension.
 const name = "jev-classify"
 
-// Budgets (§3.1): variables only for tests.
+// Budgets (jev.md#budgets): variables only for tests.
 var (
 	budget  = 5 * time.Minute
 	reserve = 20 * time.Second
@@ -45,7 +45,7 @@ type Env struct {
 	Getenv func(string) string
 	// Environ is the children's base environment.
 	Environ []string
-	// Runner runs git and sqlite3; nil means proc.Exec with the pipe wait of §3.1.
+	// Runner runs git and sqlite3; nil means proc.Exec with the pipe wait of jev.md#budgets.
 	Runner proc.Runner
 	// Git names the git executable; "" means git on PATH.
 	Git string
@@ -81,7 +81,8 @@ func Main(ctx context.Context, env Env) int {
 	return 0
 }
 
-// replayDoc is a fixture request's jev object: what classify reads at run time (§3.4).
+// replayDoc is a fixture request's jev object: what classify reads at run time
+// (jev-classify.md#replay-specifics).
 type replayDoc struct {
 	Now     string                  `json:"now"`
 	Observe string                  `json:"observe"`
@@ -406,7 +407,7 @@ func (r *run) prepDeadline(items []*Item) {
 }
 
 // classifyItems sends the kind_ requests in groups of InFlight, newest first, each group followed
-// by the dup_ requests of the items it qualified (§3.2 Order and deadline).
+// by the dup_ requests of the items it qualified (jev-classify.md#order-and-deadline).
 func (r *run) classifyItems(ordered []*Item) {
 	plan, err := jev.Pack(KindInput(ordered))
 	if err != nil {

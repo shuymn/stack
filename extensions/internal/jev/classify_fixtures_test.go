@@ -20,11 +20,11 @@ const (
 	classifyCommand  = "TYPESAFE_API_KEY=<key> mise exec -- go run ./extensions/jev/cmd/jev-calibrate --ext classify"
 )
 
-// TestClassifyFixturesPinned is C11 for classify: every record names the pin, every body replay
-// sends has a record and every record is a body the §3.5 union rebuilds, the clock leaves the keys
-// alone, and the committed cutoffs, end-to-end figures and enabled bits are the refit of the
-// recorded samples. A placeholder table or a pending case fails in CI and skips locally, after
-// every other check.
+// TestClassifyFixturesPinned is CAL-2 for classify: every record names the pin, every body replay
+// sends has a record and every record is a body the union of jev-calibration.md#records rebuilds,
+// the clock leaves the keys alone, and the committed cutoffs, end-to-end figures and enabled bits
+// are the refit of the recorded samples. A placeholder table or a pending case fails in CI and
+// skips locally, after every other check.
 func TestClassifyFixturesPinned(t *testing.T) {
 	env := gittest.CleanEnv(os.Environ())
 	cases, err := calibrate.LoadClassify(classifyFixtures)

@@ -14,7 +14,7 @@ import (
 	"github.com/shuymn/stack/extensions/internal/t3loc"
 )
 
-// Reasons an item is unresolved (§3.2 Resolution).
+// Reasons an item is unresolved (jev-classify.md#resolution).
 const (
 	ReasonRecordChanged   = "record changed"
 	ReasonAmbiguous       = "ambiguous locator"
@@ -69,8 +69,8 @@ type turn struct {
 	reason                   string
 }
 
-// walk attributes the reply at recs[at] to its turn (§3.2 Turn boundary): back to the first
-// assistant record passing over only tool results and owner turns, then back to the turn's
+// walk attributes the reply at recs[at] to its turn (jev-classify.md#turn-boundary): back to the
+// first assistant record passing over only tool results and owner turns, then back to the turn's
 // opener, taking the turn's last run of text records as its closing message.
 func walk(recs []record, at int) turn {
 	i := at - 1
@@ -260,7 +260,7 @@ func (r *resolver) transcript(ctx context.Context, path string, items []*Item) e
 
 // resolveT3 resolves the T3 items: the window query, each matched thread, then the cwds.
 //
-//nolint:gocyclo // one outcome per query and per deadline (§3.2 Resolution)
+//nolint:gocyclo // one outcome per query and per deadline (jev-classify.md#resolution)
 func (r *resolver) resolveT3(ctx context.Context, items []*Item, since, until time.Time) error {
 	fail := func(reason string) {
 		for _, it := range items {
@@ -441,7 +441,7 @@ type ReplayThread struct {
 	Rows []T3Row `json:"rows"`
 }
 
-// replayT3 answers from a fixture's jev.t3 in place of sqlite3 (§3.4).
+// replayT3 answers from a fixture's jev.t3 in place of sqlite3 (jev-classify.md#replay-specifics).
 type replayT3 map[string]ReplayThread
 
 // t3Time formats a bound as T3 stores created_at (observe's t3Time).

@@ -26,7 +26,7 @@ type Question struct {
 	Criteria any
 	// Labels are a choice question's labels, which its answer must use.
 	Labels []string
-	// WholeOnly asks the question only when the input fits one request whole (§3.2).
+	// WholeOnly asks the question only when the input fits one request whole (jev.md#jev-semantic).
 	WholeOnly bool
 }
 
@@ -137,11 +137,11 @@ const (
 )
 
 // Pack packs in's units into states of at most StateLimit encoded bytes and in's questions into
-// groups of at most QuestionLimit (§3.1). Input that fits one state whole is sent whole. Otherwise
-// units are packed greedily in order up to the unit budget (the limit less the encoded fixed
-// fields), a unit larger than the budget split by lines, a longer line at UTF-8 boundaries, into
-// parts marked "part k of n". Only when splitting is needed does a budget under MinUnitBudget pack
-// nothing. A question over QuestionLimit by itself stays unasked.
+// groups of at most QuestionLimit (jev.md#batching). Input that fits one state whole is sent whole.
+// Otherwise units are packed greedily in order up to the unit budget (the limit less the encoded
+// fixed fields), a unit larger than the budget split by lines, a longer line at UTF-8 boundaries,
+// into parts marked "part k of n". Only when splitting is needed does a budget under MinUnitBudget
+// pack nothing. A question over QuestionLimit by itself stays unasked.
 func Pack(in Input) (Plan, error) {
 	limit := orDefault(in.StateLimit, StateBudget)
 	model := in.Model
@@ -443,9 +443,9 @@ func (in Input) element(u Unit, part, text string) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
-// packWhole is unit-question mode (§3.1): units in order, never split, each request closed when
-// its next unit would pass the state budget or the question budget; a unit's questions ride only
-// on the request carrying it. Shared questions, when given instead, go on every state.
+// packWhole is unit-question mode (jev.md#batching): units in order, never split, each request
+// closed when its next unit would pass the state budget or the question budget; a unit's questions
+// ride only on the request carrying it. Shared questions, when given instead, go on every state.
 func (in Input) packWhole(model string, prefix []byte, elems [][]byte, budget int) (Plan, error) {
 	qlimit := orDefault(in.QuestionLimit, QuestionBudget)
 	type state struct {

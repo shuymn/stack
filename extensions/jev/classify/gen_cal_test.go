@@ -14,12 +14,12 @@ import (
 	"github.com/shuymn/stack/extensions/internal/jev"
 )
 
-// This file writes fixtures/jev/classify/cal: the synthetic calibration corpus (§3.5), drafted
-// from the quotas and the label definitions, never from a real reply, path or name. Every case is
-// written pending: its label and `why` are hand-written here and checked against the label
-// definitions by a reviewer model before any score is seen, and freeze then; a held-out label
-// changed after scores were seen means replacing that case with a fresh one. Run it with
-// JEV_GEN_FIXTURES=1.
+// This file writes fixtures/jev/classify/cal: the synthetic calibration corpus
+// (jev-calibration.md#corpus-rules), drafted from the quotas and the label definitions, never from
+// a real reply, path or name. Every case is written pending: its label and `why` are hand-written
+// here and checked against the label definitions by a reviewer model before any score is seen, and
+// freeze then; a held-out label changed after scores were seen means replacing that case with a
+// fresh one. Run it with JEV_GEN_FIXTURES=1.
 
 // calCase is one corpus item. dup is "duplicate" or "new" for a correcting item.
 type calCase struct {
@@ -44,7 +44,8 @@ type calFixture struct {
 	sources     map[string]bool // dir → T3
 	index       map[string]string
 	cases       []calCase
-	// dupKinds and undo label the hard duplicate categories by case ID (§3.5).
+	// dupKinds and undo label the hard duplicate categories by case ID
+	// (jev-calibration.md#corpus-rules).
 	dupKinds map[string]string
 	undo     map[string]bool
 }
@@ -1220,7 +1221,7 @@ func calLabel(cf calFixture, c calCase) map[string]any {
 }
 
 // calPairErrors lists the antecedent pairs of the drafted corpus whose members do not share their
-// assistant message and reply under two owner turns (§3.5).
+// assistant message and reply under two owner turns (jev-calibration.md#corpus-rules).
 func calPairErrors(fs []calFixture) []string {
 	var errs []string
 	for _, cf := range fs {

@@ -79,7 +79,7 @@ func liveEnv(w *world, url string) Env {
 
 func cycleReq() map[string]any { return map[string]any{"stage": "cycle"} }
 
-// TestOptOut is C1 for classify: with no key, a fresh observe file with resolvable items gives
+// TestOptOut is CLS-1 for classify: with no key, a fresh observe file with resolvable items gives
 // pass with no context, no report, no ledger line and no request.
 func TestOptOut(t *testing.T) {
 	w := newWorld(t)
@@ -111,7 +111,7 @@ func TestOptOut(t *testing.T) {
 	}
 }
 
-// TestKeyFile is the key lookup of a live request (§3.1) for classify.
+// TestKeyFile is the key lookup of a live request (jev.md#key) for classify.
 func TestKeyFile(t *testing.T) {
 	put := func(t *testing.T, home, content string) {
 		t.Helper()
@@ -200,8 +200,8 @@ func TestKeyFile(t *testing.T) {
 	})
 }
 
-// TestNothingToAsk is C5 for classify: invalid stdin warns, another stage passes, and a week with
-// no owner reply passes with no request but writes its empty report.
+// TestNothingToAsk is CLS-3 for classify: invalid stdin warns, another stage passes, and a week
+// with no owner reply passes with no request but writes its empty report.
 func TestNothingToAsk(t *testing.T) {
 	w := newWorld(t)
 	w.write()
@@ -223,8 +223,8 @@ func TestNothingToAsk(t *testing.T) {
 	}
 }
 
-// TestRun is C9's run outcomes: the observe file's freshness and validity, a week with new items,
-// persistent failures beside successful requests, the ledger and the report.
+// TestRun is CLS-10's run outcomes: the observe file's freshness and validity, a week with new
+// items, persistent failures beside successful requests, the ledger and the report.
 //
 //nolint:gocyclo,maintidx // one subtest per claim
 func TestRun(t *testing.T) {

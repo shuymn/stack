@@ -1,4 +1,4 @@
-// Package semantic is the jev-semantic outbound extension (docs/design/phase4-jev.md §3.2): it asks
+// Package semantic is the jev-semantic outbound extension (docs/design/jev.md): it asks
 // Jev whether a PR's diff weakens a duty the project performs on itself without its texts saying
 // so, and whether the texts claim what the diff does not show. It is advisory: hits warn, it never
 // blocks, and with no key (TYPESAFE_API_KEY or the key file) it answers pass.
@@ -16,7 +16,7 @@ import (
 	"github.com/shuymn/stack/extensions/internal/proc"
 )
 
-// budget runs from process start; a variable only for tests (§3.1).
+// budget runs from process start; a variable only for tests (jev.md#budgets).
 var budget = 10 * time.Second
 
 // ledgerWait bounds each usage ledger append; zero means jev.LedgerWait. A variable only for
@@ -40,7 +40,7 @@ func ledgerWaitFor() time.Duration {
 	return d
 }
 
-// reserve is kept after the work deadline to answer (§3.1).
+// reserve is kept after the work deadline to answer (jev.md#budgets).
 const reserve = 500 * time.Millisecond
 
 // Env is everything jev-semantic takes from the process.
@@ -54,7 +54,7 @@ type Env struct {
 	Getenv func(string) string
 	// Environ is git's base environment.
 	Environ []string
-	// Runner runs git; nil means proc.Exec with the pipe wait of §3.1.
+	// Runner runs git; nil means proc.Exec with the pipe wait of jev.md#budgets.
 	Runner proc.Runner
 	// Git is the git executable; "" means git.
 	Git string

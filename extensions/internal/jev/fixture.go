@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-// Fixture is a `--replay` file of fixtures/jev (§3.4). Core reads only request and expect.
+// Fixture is a `--replay` file of fixtures/jev (jev.md#replay-fixtures). Core reads only request
+// and expect.
 type Fixture struct {
 	// Placeholder, when set, marks a cal case awaiting its first live recording (PendingPrefix).
 	Placeholder string `json:"placeholder,omitempty"`
@@ -19,9 +20,10 @@ type Fixture struct {
 	Want      *Want           `json:"want,omitempty"`
 	Repo      json.RawMessage `json:"repo,omitempty"`
 	Label     json.RawMessage `json:"label,omitempty"`
-	// Observe, Files and Memory are classify's disk inputs (§3.4): the observe file's content,
-	// files by path relative to the cwd (a string, or an array of transcript records written one
-	// per line) and memory index text by directory, written where classify's lookup places it.
+	// Observe, Files and Memory are classify's disk inputs (jev-classify.md#replay-specifics): the
+	// observe file's content, files by path relative to the cwd (a string, or an array of
+	// transcript records written one per line) and memory index text by directory, written where
+	// classify's lookup places it.
 	Observe json.RawMessage            `json:"observe,omitempty"`
 	Files   map[string]json.RawMessage `json:"files,omitempty"`
 	Memory  map[string]string          `json:"memory,omitempty"`
@@ -49,8 +51,8 @@ type Expect struct {
 type Want struct {
 	Findings []Finding `json:"findings"`
 	Context  string    `json:"context,omitempty"`
-	// Report is classify's artifact: a fixed fixture holds the matched parts (§3.5), a cal
-	// fixture the whole normalised report.
+	// Report is classify's artifact: a fixed fixture holds the matched parts
+	// (jev-calibration.md#fixed-fixtures), a cal fixture the whole normalised report.
 	Report json.RawMessage `json:"report,omitempty"`
 	// Sent lists, for classify's resolution fixtures, the exact owner and assistant texts each
 	// reply is sent with.
@@ -105,7 +107,8 @@ func (f *Fixture) RequestRecords() (Replay, error) {
 }
 
 // SetRecords replaces the replay records of the fixture's request, keeping its other fields and
-// the other keys of its jev object (classify's now, observe, claude, t3; §3.4).
+// the other keys of its jev object (classify's now, observe, claude, t3;
+// jev-classify.md#replay-specifics).
 func (f *Fixture) SetRecords(records map[string]Record) error {
 	var req map[string]json.RawMessage
 	if err := json.Unmarshal(f.Request, &req); err != nil {

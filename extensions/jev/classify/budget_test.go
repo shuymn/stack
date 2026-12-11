@@ -15,8 +15,8 @@ import (
 	"github.com/shuymn/stack/internal/proc/proctest"
 )
 
-// withBudget sets the process budget and the finalisation reserve for one test (§3.1). Tests that
-// set them do not run in parallel.
+// withBudget sets the process budget and the finalisation reserve for one test (jev.md#budgets).
+// Tests that set them do not run in parallel.
 func withBudget(t *testing.T, b, r time.Duration) {
 	t.Helper()
 	ob, or := budget, reserve
@@ -86,7 +86,7 @@ func bigWeek(t *testing.T) (*world, []string) {
 	return w, ids
 }
 
-// TestBudget is C4 for classify: the deadline at each stage of the run leaves the newest items
+// TestBudget is CLS-2 for classify: the deadline at each stage of the run leaves the newest items
 // checked and the oldest unevaluated, with complete false and the report written inside the
 // reserve; the report lock bound is inside the process deadline.
 //

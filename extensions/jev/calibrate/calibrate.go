@@ -1,4 +1,4 @@
-// Package calibrate is jev-calibrate (docs/design/phase4-jev.md §3.5), run with the
+// Package calibrate is jev-calibrate (docs/design/jev-calibration.md), run with the
 // key: it builds each cal case's synthetic repository and requests with jev-semantic's own
 // builders, sends every planned body through the transport three times, records the first
 // outcome and all scores in the case, refits the cutoffs and refreshes the cases' expect and
@@ -31,7 +31,7 @@ var PrepareTimeout = 2 * time.Minute
 // SendTimeout bounds each attempt.
 const SendTimeout = time.Minute
 
-// Targets are the precision targets of the semantic decisions (§3.5).
+// Targets are the precision targets of the semantic decisions (jev-calibration.md#cutoff-rule).
 var Targets = map[string]float64{
 	semantic.MetaDuty:    semanticTarget,
 	semantic.Unsupported: semanticTarget,

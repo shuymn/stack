@@ -1,5 +1,5 @@
 // Command stack-jev-semantic is the jev-semantic outbound extension
-// (docs/design/phase4-jev.md §3.2): it answers one outbound request of the extension protocol.
+// (docs/design/jev.md): it answers one outbound request of the extension protocol.
 package main
 
 import (

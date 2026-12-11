@@ -23,7 +23,8 @@ import (
 	"github.com/shuymn/stack/internal/proc/proctest"
 )
 
-// testCutoffValue is the cutoff the test build injects for both decisions (§3.5).
+// testCutoffValue is the cutoff the test build injects for both decisions
+// (jev-calibration.md#fixed-fixtures).
 const testCutoffValue = "0.5"
 
 // built holds the binaries TestMain builds: stack, stack-public and a test build of

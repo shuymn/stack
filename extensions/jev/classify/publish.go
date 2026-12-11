@@ -41,8 +41,8 @@ type publishResult struct {
 	cause   string
 }
 
-// publish writes data as the report at path (§3.2 Publication): a synced temp file in its
-// directory, then under latest.lock (gofrs/flock, acquired until lockBy) the existing report is
+// publish writes data as the report at path (jev-classify.md#publication): a synced temp file in
+// its directory, then under latest.lock (gofrs/flock, acquired until lockBy) the existing report is
 // read and replaced only when its window ends earlier, or at the same time with a run started no
 // later; otherwise this run's report is dropped. The temp file never outlives the call.
 func publish(

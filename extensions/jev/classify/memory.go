@@ -15,7 +15,8 @@ import (
 	"github.com/shuymn/stack/extensions/internal/proc"
 )
 
-// Lookup reasons (§3.2 Duplicates): an unassessed duplicate check, or a new item with no index.
+// Lookup reasons (jev-classify.md#duplicates): an unassessed duplicate check, or a new item with no
+// index.
 const (
 	ReasonCwdGone        = "cwd gone"
 	ReasonCwdUnknown     = "cwd unknown"
@@ -43,7 +44,7 @@ type Memory struct {
 	Dir string
 }
 
-// Lookup finds the memory directory of a cwd only as §3.2 establishes it.
+// Lookup finds the memory directory of a cwd only as jev-classify.md#duplicates establishes it.
 type Lookup struct {
 	Runner proc.Runner
 	// Git is the git executable; "" means git.
@@ -216,8 +217,8 @@ func discoveryEnv(env []string) []string {
 }
 
 // layout recognises only an ordinary checkout and a linked worktree registered back to its
-// common directory (§3.2 Duplicates, step 1); a cwd outside any repository is its own main
-// checkout. ok is false for any other layout.
+// common directory (jev-classify.md#duplicates, step 1); a cwd outside any repository is its own
+// main checkout. ok is false for any other layout.
 func (l *Lookup) layout(ctx context.Context, cwd string) (string, string, bool) {
 	name := l.Git
 	if name == "" {
