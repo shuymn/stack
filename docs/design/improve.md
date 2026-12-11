@@ -1,23 +1,20 @@
 # Improve
 
 `stack-improve` (`extensions/improve`) is a `cycle` extension and the only paid one. When the owner enables it, it
-makes at most one model attempt per ISO week: from the public evidence observe wrote, a model edits the target
-repository's agent instructions in a throwaway worktree, and improve publishes the result as one pull request only
-after every check passes. The rules it shares with observe (request, children, deadlines, platforms) are in
+makes at most one model attempt with a non-zero or unknown cost per ISO week: from the public evidence observe
+wrote, a model edits the target repository's agent instructions in a throwaway worktree, and improve publishes the
+result as one pull request only after every check passes. The rules it shares with observe (request, children, deadlines, platforms) are in
 [`cycle.md`](cycle.md#shared-extension-rules); its evidence is observe's
 [`latest.json`](observe.md#latestjson).
 
 **Scope of what it publishes:** a public target and public evidence only, file tools confined to the worktree, one
 verified commit, the credential check, `stack-public check`, a read-only Codex check, one open pull request at a
-time, and at most one model attempt per ISO week. The cost is recorded, not capped.
+time, and at most one model attempt with a non-zero or unknown cost per ISO week (the [week stamp](#week-stamp)).
+The cost is recorded, not capped.
 
-A run takes these steps in order; each can end it with the answer its section names, and every step's timeout is
-cut to what the [time budget](#time-budget) leaves: 0 [Enablement](#enablement), 1 [Target](#target),
-2 [Run lock](#run-lock), 3 [Base and repository config](#base-and-repository-config),
-4 [Open-PR gate](#open-pr-gate), 5 [Week stamp](#week-stamp), 6 [Evidence](#evidence),
-7 [Claiming the week](#claiming-the-week), 8 [Worktree](#worktree), 9 [Model call](#model-call),
-10 [Billing](#billing), 11 [Result checks](#result-checks), 12 [Publication](#publication) (its items 12.1 to
-12.10), 13 [Cleanup](#cleanup).
+The sections from Enablement to Cleanup are the run's steps 0 to 13, in order (Publication's items are 12.1 to
+12.10). Each can end the run with the answer it names, and every timeout is cut to the
+[time budget](#time-budget).
 
 ## Enablement
 
@@ -34,7 +31,10 @@ enabled = true      # required for any gh, git or model call; an absent file or 
 
 ## Target
 
-The request's `repo` is the Git top-level of the cwd; the cycle job runs from the checkout improve may change.
+The target is the request's `repo`: core sends the Git top level of the working directory `stack run` runs in,
+and a `--replay` fixture sends its own. The cycle job runs from the dotfiles checkout, but any checkout that passes
+the checks below and the [repository config](#base-and-repository-config) can be a target, a manual run included.
+An ineligible target answers `pass`; a check that cannot be made answers `warn`. Neither calls the model.
 
 - `repo` empty: `pass` "not in a repository".
 - `~/.claude/settings.json` is read before improve's first child, so its credential values
@@ -117,8 +117,8 @@ unknown. A `gh` error or a malformed answer: `warn`.
 - Missing: `pass` "no observation". `window.until` older than 24 h: `pass` "stale observation".
 - Unreadable, not JSON, an unknown `version`, a `window.until` that is not RFC 3339 or more than 5 min in the
   future: `warn` with a diagnostic.
-- **Public items:** `provenance == "public"` and `where` matching
-  `^https://github\.com/[\w.-]+/[\w.-]+/(pull|actions/runs)/\d+$`, whatever `sources.gh.status` is (read items are
+- **Public items:** `provenance == "public"`, a non-empty `id` (the first item of each `id` is kept) and `where`
+  matching `^https://github\.com/[\w.-]+/[\w.-]+/(pull|actions/runs)/\d+$`, whatever `sources.gh.status` is (read items are
   evidence; an unread source is not evidence of absence). None: `pass` "no public evidence", naming the gh status
   when it is not `ok`.
 - Less time left than the model minimum ([Time budget](#time-budget)): `pass` "not enough time left for the
@@ -130,8 +130,10 @@ run makes the evidence stale, and the next run refreshes it.
 ## Claiming the week
 
 The stamp is created exclusively (`O_CREAT|O_EXCL`, mode 0600) with `{"week","started","repo","base_oid",
-"outcome":"started"}`. From here every exit rewrites it (temporary file and rename) with its outcome and
-`finished`.
+"outcome":"started"}`. A failure to create or write it answers `warn` "cannot claim the week stamp" and runs
+nothing further; a partly written file is then read by the next run as an unfinished stamp ("attempt outcome
+unknown"). From here every exit tries to rewrite the stamp (temporary file and rename) with its outcome and
+`finished`; when that write fails, an `improve-outcome` finding says the stamp may still say `started`.
 
 ## Worktree
 
@@ -196,12 +198,15 @@ Accepted and stated:
 
 - **Credential set:** every value of at least 8 characters of `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_API_KEY` and
   `CLAUDE_CODE_OAUTH_TOKEN` in improve's environment and in the `env` of `~/.claude/settings.json`.
-- **Before any commit:** if a value appears in the worktree diff, any string of the structured output, or an
-  untracked file (read whole, one file at a time, in chunks that overlap by a credential's length), the outcome is
-  `proposal:credential`. An untracked file that cannot be read leaves the check incomplete and refuses the same way,
-  as does a scan not finished before the reserve (checked between chunks).
-- **Before the public check:** the published bytes are checked again ([Publication](#publication), credential
-  check).
+- **Before any commit,** after the model exits without a timeout, before its result is checked: the diff of the worktree against
+  `base_oid`, every string of the structured output, and each untracked regular file `git status` lists (read
+  whole, one file at a time, in chunks that overlap by a credential's length). A hit is `proposal:credential`. A
+  listed regular file that cannot be read, or a scan not finished before the reserve (checked between chunks),
+  refuses the same way. An untracked entry whose metadata cannot be read or that is not a regular file is skipped;
+  it cannot be committed either, since the [result checks](#result-checks) refuse any added file. A value in a file
+  the model did not change is not looked for: it is not in the diff and is not published.
+- **Before the public check:** the pinned diff, the commit message of `oid` and the title and body improve wrote
+  are checked again ([Publication](#publication), item 4).
 - **Redaction:** every value is replaced by `[redacted]` in everything improve writes: the stamp (patch, reason,
   hits), stderr (including the passed-through stderr of `claude`, `git`, `codex`, `gh`), `context` and findings. A
   value that appears only in a child's stderr is redacted and changes no outcome: stderr is never published.
@@ -213,26 +218,32 @@ Accepted and stated:
 - **Cost** is `total_cost_usd` when the result is complete, the cost finite and `usage` valid, else `unknown`. An
   `unknown` cost adds the finding `cost-unknown` and makes the answer `warn`.
 - **The stamp is removed** (after the child has exited and [Cleanup](#cleanup) has run, still under the lock) only
-  when the `claude` child never started (a start failure is `failed:model-start`; a failure while claiming the week
-  or creating the worktree; `failed:deadline` right before the start), or when a complete result proves zero cost:
+  when the `claude` child never started (a start failure is `failed:model-start`; a failure while creating the
+  worktree; `failed:deadline` right before the start), or when a complete result proves zero cost:
   `total_cost_usd == 0` and `usage` an object holding each of `input_tokens`, `output_tokens`,
   `cache_creation_input_tokens` and `cache_read_input_tokens` as the integer 0.
+- A complete zero-cost result removes the stamp whatever followed it, a published pull request or a Codex run
+  included (Codex's cost is not part of this decision), so another run that week can call the model again; the
+  [open-PR gate](#open-pr-gate) then stops it while the pull request is open.
 - Every other case keeps the stamp, so the week is used: a missing or unparsable response, `usage` empty (`{}`) or
   missing a counter, a counter that is not a non-negative integer, a non-zero counter, a timeout, a kill. With
   `usage` incomplete or invalid the cost is `unknown`.
 
 ## Result checks
 
+- The worktree's status and diff are read first; a failed read is `failed:check`, with no patch stored.
 - Not `success`, a schema mismatch: `failed:model-result`; a timeout: `failed:timeout`.
-- `change: false`: `no-change`, `pass`.
+- `change: false`: `no-change`.
 - Evidence ids empty or not all in the brief: `proposal:evidence-ids`.
 - `git status --porcelain=v2 -z` must show only modifications of existing `100644` files matching `paths` (no add,
   delete, rename, mode or type change), else `proposal:tree`. This is an early check; [Publication](#publication)
   checks the commit again.
 - A blank or multi-line title, a blank message or body: `proposal:metadata`.
-- Every outcome after the model that does not publish stores the redacted `git diff` (at most 256 KiB, then cut with
-  a marker) in the stamp's `patch`. `proposal:*` and `failed:*` answer `warn`, and each outcome of this run that
-  answers `warn` adds an `improve-outcome` finding with its reason.
+- Once the diff is read, every outcome that does not publish keeps the redacted `git diff` in the stamp's `patch`:
+  its first 256 KiB, followed by a cut marker when longer.
+- `no-change` and `pr <url>` answer `pass` unless a finding (`cost-unknown`, `leftover-worktree`, a failed stamp
+  write) makes the answer `warn`. Every other outcome answers `warn` with an `improve-outcome` finding giving its
+  reason.
 
 ## Publication
 
@@ -265,14 +276,15 @@ checks, push) run only in this run's worktree; the repository-level operations (
    Exit 2, or a `stack-public` that is missing or does not start: `failed:check`. Right after it, the title and
    body files are read once; if they no longer hold what was written, `proposal:public-check`. Codex and `gh` get
    those bytes, and no file is read again.
-6. **Codex check.** Less time left than the Codex minimum plus push and pull request: `failed:deadline`.
+6. **Codex check.** Less time left than the 5 min Codex minimum plus 2 min for push and pull request:
+   `failed:deadline`.
    `codex exec --ephemeral --skip-git-repo-check -s read-only -c approval_policy=never -C <empty dir>
    --output-schema <verdict schema> -o <verdict> -` with the review prompt over the brief, the commit message of
-   `oid`, the checked title and body and `git diff <base_oid> <oid>`; its timeout is taken after that input is
-   ready. Any HIGH finding: `proposal:codex-high`; a non-zero exit, a timeout, a missing or invalid verdict:
+   `oid`, the checked title and body and `git diff <base_oid> <oid>`; its timeout is what is left after that input is
+   ready, minus push, pull request and the reserve, however short (it starts with any positive time). Any HIGH finding: `proposal:codex-high`; a non-zero exit, a timeout, a missing or invalid verdict:
    `proposal:codex`. Its output only stops publication; nothing it writes is published.
 7. **Record.** The `started` stamp is rewritten with `oid`, `branch`, `title` and `body` before any remote write.
-8. **Push.** Less time left than push and pull request: `failed:deadline`. From the worktree (so a `pre-push` hook
+8. **Push.** Less than 2 min left for push and pull request: `failed:deadline`. From the worktree (so a `pre-push` hook
    runs there, not in the owner's checkout), with a timeout that leaves the pull request its full step:
    `git push --porcelain --no-follow-tags --recurse-submodules=no origin
    --force-with-lease=refs/heads/improve/<W>: <oid>:refs/heads/improve/<W>`. Only that ref is sent (no tags, no
@@ -292,8 +304,8 @@ checks, push) run only in this run's worktree; the repository-level operations (
    branch name, not an OID, so its exit code alone does not prove which commit the pull request holds.
 10. **Ambiguous result** (push or create fails without a clear rejection or times out, or the read has no unique
     match). Read-only: `git ls-remote origin refs/heads/improve/<W>` plus the read of item 9 (made now only if item
-    9 never ran because the push was ambiguous). Exactly one matching pull request: `pr <url>`. An empty read and the
-    branch at `oid`: `pushed-no-pr`, with the exact `gh pr create` command (title and body are in the stamp).
+    9 never ran because the push was ambiguous). Exactly one matching pull request with a usable URL: `pr <url>`, even
+    when `ls-remote` failed. An empty read and the branch at `oid`: `pushed-no-pr`, with the exact `gh pr create` command (title and body are in the stamp).
     Several matches, a pull request that differs in head repository, OID or base, or a failed query:
     `publish-unknown`, with what the queries showed recorded in the stamp. No resend, no retry; only facts found
     before the deadline are recorded.
@@ -302,8 +314,9 @@ checks, push) run only in this run's worktree; the repository-level operations (
 
 `git worktree remove --force <work>/<W>`, only when this run's `git worktree add` created it, inside the 60 s
 reserve with 10 s kept for the stamp and the response. An add refused on a leftover `<work>/<W>` leaves the
-directory alone. A removal failure is a stderr line and a `leftover-worktree` finding, and later runs report the
-directory. Then the stamp removal of [Billing](#billing), if due; then the lock is released.
+directory alone. A removal failure is a stderr line and a `leftover-worktree` finding; a later run reports the
+directory only when it reaches [Worktree](#worktree), so one that stops earlier (at the week stamp, for example)
+does not. Then the stamp removal of [Billing](#billing), if due; then the lock is released.
 
 ## Time budget
 
@@ -311,24 +324,25 @@ An absolute deadline on a monotonic clock 29 min after start, before core's 30-m
 runs improve as its own stage, [`cycle.md`](cycle.md#decisions)), with 60 s reserved for worktree removal, the
 stamp and the response.
 
-| Phase | Budget |
-|---|---|
-| before the model | each `gh` and `git` call at most 60 s (repository view, fetch, pull request pages, worktree) |
-| model | what is left minus the reserve and the 9 min after it; it does not start under 5 min |
-| after the model, 9 min | commit 1, verify, credential and public check 1, Codex 5, push 1, pull request and its read 1 |
+- **Calls:** every `gh` and `git` call and the `stack-public check` call has its own 60 s ceiling, cut to the
+  time left minus the reserve; there is no shared budget per phase.
+- **Model:** its timeout is the time left minus the reserve and 9 min withheld for the steps after it. The 9 min are
+  a planning figure (commit, verify and checks about 2, Codex 5, push and pull request 2), not a per-step allocation.
 
 - The model minimum is checked before the stamp ([Evidence](#evidence), no stamp) and right before starting `claude`
   ([Worktree](#worktree), stamp removed). With a normal pre-model phase the model gets about 17 min
   (29 − 2 − 9 − 1). A model timeout keeps the stamp, so the week is used.
-- A model that ends early leaves its unused time to the Codex check, whose timeout is cut from what is left minus
-  push, pull request and the reserve.
-- Before the Codex check and before the push, improve stops with `failed:deadline` when the rest cannot finish.
+- **Codex:** before its input is prepared, at least 5 min must be left after the reserve and 2 min for push and
+  pull request, else `failed:deadline`. Its timeout is then what is left after preparation minus those, so a model
+  that ends early leaves its unused time to Codex, and a slow preparation can leave Codex very little.
+- **Push and pull request:** the push needs 2 min left after the reserve, else `failed:deadline`; its timeout leaves
+  the pull request one full 60 s step, of which create gets at most half.
 
 ## Response
 
 `context` always states the outcome, the week and the cost; `summary` and `watch` when the model returned them; and,
 when one exists, the pull request URL or the stamp path. `summary`, `watch` and each finding's `where` and `detail`
-are cut to 300 characters, `context` to 16 KiB and the findings to 50, so the response stays far below core's
+are cut to 300 characters, `context` to its first 16 KiB followed by a cut marker, the findings to 50, so the response stays far below core's
 1 MiB; the stamp keeps them whole. Any finding makes the answer `warn`. Progress on stderr includes the `claude`
 argv, the environment changes improve makes for it, and the Claude and Codex timeouts and wall times.
 
@@ -347,10 +361,12 @@ billed probe calls:
 1. The owner adds a dummy `additionalDirectories` entry to the main checkout's `.claude/settings.local.json` and a
    marker line to the repository's auto memory `MEMORY.md`.
 2. The `claude` argv improve logs is run in an improve-style worktree with a probe prompt (read a file in that
-   directory; quote any marker line), with `--output-format stream-json` instead of `json` so the `Read` call and its
-   result can be matched. The effective environment (no `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) is
+   directory; quote any marker line), with `--output-format stream-json --verbose` instead of `--output-format json` (Claude
+   Code refuses `stream-json` with `-p` unless `--verbose` is given) so the `Read` call and its result can be
+   matched. The effective environment (no `CLAUDE_CONFIG_DIR`, `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) is
    checked from the launcher's log, not from the argv.
-3. Positive control: the same probe without `--setting-sources user` and the memory switches, in the same worktree.
+3. Positive control: the same probe, `--verbose` included, without `--setting-sources user` and the memory
+   switches, in the same worktree.
 4. Both dummies are removed.
 
 It passes when the read comes back as a refused tool result in the session's JSON output (not merely unmentioned)
@@ -361,20 +377,22 @@ and the marker is absent, while the positive control reads the file and quotes t
 - **Settled (owner decision): paid runs need an explicit switch.** Improve calls nothing until the owner sets
   `enabled = true`. The switch lives in `~/.config/stack/improve.toml` because spending is a decision of this
   machine's owner, not of the repository.
-- **Settled (owner decision): one attempt per ISO week of the local date**, across all repositories on the machine.
+- **Settled (owner decision): one model attempt with a non-zero or unknown cost per ISO week of the local date**,
+  across all repositories on the machine; an attempt that provably did no billed work does not use the week.
   A Sunday attempt and a Monday attempt can both spend, which is accepted. A time zone change moves the week
   boundary by at most the zone difference.
 - **Settled (owner decision): the Codex check stays.** A HIGH candidate must not become public before review, and a
   review at merge time cannot undo publication.
 - **Settled (owner decision): no per-attempt cost cap.** The run uses the subscription's usage allowance, so the
   cost is observed from the stamp rather than capped.
-- **Settled: one run lock plus the week stamp.** The stamp alone bounds model attempts per week but does not
+- **Settled: one run lock plus the week stamp.** The stamp alone bounds billed model attempts per week but does not
   serialise runs: a Sunday run still in the model and a Monday run would both see no open pull request, and the
-  later cleanup would remove the running worktree. The lock alone would not bound attempts.
+  later cleanup would remove the running worktree. The lock alone would not bound attempts. Codex usage is
+  bounded by these too (one Codex run per attempt) but is not part of the billing decision.
 - **Settled: the target is `repo` from the request, its default branch, and `.stack/improve.toml` read from the
-  pinned base.** The target repository declares its own editable paths, reviewed and versioned with it; any other
-  cwd is a no-op; one ref, so config is never read before the fetch that pins it. The cycle job must start in the
-  checkout. The default branch is the only base: a `base` key would have to be read from a commit of the ref it
+  pinned base.** The target repository declares its own editable paths, reviewed and versioned with it; a cwd
+  whose repository is not public or has no merged config is a no-op; one ref, so config is never read before the
+  fetch that pins it. The cycle job chooses the target by starting in its checkout. The default branch is the only base: a `base` key would have to be read from a commit of the ref it
   names.
 - **Settled: a target may supply its writing guide** with the `writing` key, kept outside `paths`, the embedded
   `writing.md` being the fallback. `shuymn/dotfiles` sets it to `.stack/writing.md`, so an edit takes effect at the
@@ -405,19 +423,19 @@ and the marker is absent, while the positive control reads the file and quotes t
 |---|---|---|
 | IMP-1 | When improve is not enabled, or `repo` is empty, or the pinned base has no `.stack/improve.toml`, improve shall answer `pass`; when not enabled it shall call nothing. | `extensions/improve.TestNotConfigured` |
 | IMP-2 | While the week stamp exists, improve shall call no model, and an empty, corrupt or unfinished stamp shall be reported as "attempt outcome unknown". | `extensions/improve.TestStampExists` |
-| IMP-3 | When `latest.json` is missing or stale, improve shall answer `pass` without a stamp; when it is unparsable, of an unknown version or in the future, `warn` with a diagnostic; public items shall be used whatever the gh status. | `extensions/improve.TestEvidence` |
+| IMP-3 | When `latest.json` is missing or stale, improve shall answer `pass` without a stamp; when it is unparsable, of an unknown version or in the future, `warn` with a diagnostic; public items shall be used whatever the gh status. | `extensions/improve.TestEvidence` (no case for an empty or repeated item `id`) |
 | IMP-4 | When an open `improve/` or `kaizen/` pull request of the same repository exists on any page, improve shall not create a stamp, and shall warn when it is older than 14 days. | `extensions/improve.TestOpenPR` |
 | IMP-5 | Improve shall hold one run lock from the open-PR check through cleanup and stamp finalisation, so that concurrent runs on one machine make at most one model call and never remove a running worktree. | `extensions/improve.TestRunLock` |
-| IMP-6 | If the `claude` child never started or a complete result proves zero cost, improve shall remove the stamp after the child exits and cleanup; otherwise it shall keep it, with the cost `unknown` and a `cost-unknown` finding when the result is incomplete or `usage` is invalid. | `extensions/improve.TestBilling`, `extensions/improve.TestDeadline` (too little time right before the start), `extensions/improve.TestModelInvocation` (a timeout keeps the stamp) |
+| IMP-6 | If the `claude` child never started or a complete result proves zero cost, improve shall remove the stamp after the child exits and cleanup, whatever followed the result; otherwise it shall keep it, with the cost `unknown` and a `cost-unknown` finding (and a `warn` answer, whatever the outcome) when the result is incomplete or `usage` is invalid. | `extensions/improve.TestBilling`, `extensions/improve.TestDeadline` (too little time right before the start), `extensions/improve.TestModelInvocation` (a timeout keeps the stamp) |
 | IMP-7 | Improve shall run `claude -p` with the stated flags, settings and environment, cwd = worktree, the brief, the writing guide and the task on stdin, and kill it at its timeout; on the repository-config errors of [Base and repository config](#base-and-repository-config) it shall answer `warn` and stop before the model. | `extensions/improve.TestModelInvocation`, `extensions/improve.TestWritingGuide`, `extensions/improve.TestRepoConfigFile` |
 | IMP-8 | If the worktree has anything but modifications of existing `100644` files within `paths`, or the evidence ids are not all brief ids, then improve shall record a proposal with the patch and not commit. | `extensions/improve.TestProposal` |
 | IMP-9 | Improve shall commit with the repository's hooks and the owner's config, without `--no-verify`. | `extensions/improve.TestCommit` (the hooks run; no test inspects the argv for `--no-verify` or the owner's signing configuration) |
 | IMP-10 | Improve shall verify the pinned OID as one commit on `base_oid` changing only allowed existing files, run the credential check, `stack-public check` and the Codex check on that OID and the fixed title and body, and push exactly that OID; a hit shall stop the pull request, and an exit 2 or a missing `stack-public` shall be `failed:check` with no Codex call, push or `gh pr create`. | `extensions/improve.TestCommitScope`, `extensions/improve.TestPublicCheck`, `extensions/improve.TestPublishBodyEdited`, `extensions/improve.TestCheckedMetadata`; the credential and Codex parts: IMP-13, IMP-16 (no case for a commit with two parents or another parent) |
-| IMP-11 | Improve shall push only the pinned OID to a new `improve/<YYYY>-W<ww>`, create one pull request with the checked title and body, record a pull request only when one read matches head repository, ref, OID and base, and on an ambiguous result report only what read-only queries show. | `extensions/improve.TestPublish`, `extensions/improve.TestPublishSuccess` (the push flags are asserted through their effect: no tag reaches the remote) |
-| IMP-12 | Improve shall remove its worktree on every path after creating it, and shall report, not remove, a leftover worktree of an earlier run. | `extensions/improve.TestCleanup`, `extensions/improve.TestExistingWorktreeDir`, `extensions/improve.TestDeadline` (the removal still runs at the reserve) |
-| IMP-13 | Improve shall refuse to publish when an endpoint credential appears in the tree, the model output, or the pinned commit, title and body, and shall never write a credential value to a commit it makes from model output, a pull request, a remote, the stamp, stderr or context. | `extensions/improve.TestCredential` |
+| IMP-11 | Improve shall push only the pinned OID to a new `improve/<YYYY>-W<ww>`, create one pull request with the checked title and body, record a pull request only when one read matches head repository, ref, OID and base, and on an ambiguous result report only what read-only queries show, a unique matching pull request taking precedence. | `extensions/improve.TestPublish`, `extensions/improve.TestPublishSuccess` (the push flags are asserted through their effect: no tag reaches the remote; no case combines a matching read with a failed `ls-remote`) |
+| IMP-12 | Improve shall try to remove its worktree on every path after creating it, add a `leftover-worktree` finding when that fails, and report, not remove, a leftover worktree of an earlier run when it reaches the worktree step. | `extensions/improve.TestCleanup`, `extensions/improve.TestExistingWorktreeDir`, `extensions/improve.TestDeadline` (the removal still runs at the reserve); no test makes the removal fail, and none covers a failed stamp claim or final stamp write |
+| IMP-13 | Improve shall refuse to publish when an endpoint credential appears in the worktree diff, the structured output or an untracked regular file before the commit, or in the pinned diff, the commit message, the title or the body after it, and shall never write a credential value to a commit it makes from model output, a pull request, a remote, the stamp, stderr or context. | `extensions/improve.TestCredential` (no case for an untracked entry that is skipped as unreadable metadata or not a regular file) |
 | IMP-14 | If the time left cannot cover the model minimum, or the Codex check, push and pull request, improve shall stop before the model or before any remote write. | `extensions/improve.TestDeadline` |
-| IMP-15 | Improve shall answer `pass` and call no model unless the target is a public GitHub repository equal to `origin`, and shall stop when the user settings add working directories. | `extensions/improve.TestTarget` |
+| IMP-15 | Improve shall call no model unless the target is a public GitHub repository equal to `origin`: an ineligible target shall answer `pass`, a failed `gh repo view` or unusable default branch `warn`; it shall stop with `warn` when the user settings add working directories or cannot be read. | `extensions/improve.TestTarget` (no case for an unusable default branch name) |
 | IMP-16 | If the Codex check reports a HIGH finding, exits non-zero, times out, or leaves a missing or invalid verdict, improve shall not push and not create a pull request. | `extensions/improve.TestCodexGate` |
 | IMP-17 | While improve runs, the owner's checkout shall keep its refs (other than `refs/remotes/origin/<default>` and the pushed `refs/remotes/origin/improve/<W>`), index, files and stash. | `extensions/improve.TestOwnerCheckout` (the owner checkout is clean and has no stash entry, so a dirty index or files and a stash are not exercised) |
 | IMP-18 | When the supported Claude Code version or its settings boundary changes, the [owner check](#owner-check-effective-settings) shall show the model's effective input excludes project and local settings (including the main checkout's `additionalDirectories`) and auto memory. | `manual`; argv side `extensions/improve.TestModelInvocation` |

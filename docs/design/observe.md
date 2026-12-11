@@ -3,8 +3,8 @@
 `stack-observe` (`extensions/observe`) is a `cycle` extension. On every run it recomputes a fixed 7-day window of
 evidence about the agent setup from local transcripts, T3 Code, Codex sessions, the review ledgers and GitHub,
 replays recorded guard decisions through the installed hooks, writes the result to
-`~/.local/state/stack/observe/latest.json` and answers with a digest. It reads only: nothing it does writes
-anything except `latest.json`. The rules it shares with improve (request, children, deadlines, platforms) are in
+`~/.local/state/stack/observe/latest.json` and answers with a digest. It writes nothing but `latest.json`: no source
+record is changed (a T3 read can still create SQLite's side files, [Decisions](#decisions)). The rules it shares with improve (request, children, deadlines, platforms) are in
 [`cycle.md`](cycle.md#shared-extension-rules).
 
 ## Input, window and deadline
@@ -26,13 +26,14 @@ a status (`ok`, `fail`, `timeout` or `off`), file and record counts, and an erro
 | Source | Reads | Status |
 |---|---|---|
 | `transcripts` | `~/.claude/projects/*/*.jsonl` and `…/subagents/**/*.jsonl` (links below the root are not followed) that are regular files with mtime ≥ `since`, with no upper bound: a file appended during the scan keeps its in-window records. Only complete lines, each at most 16 MiB (a longer line is skipped and counted); a malformed line is skipped. A record counts only when its own `timestamp` is in the window. | `ok`; `fail` when any file is unreadable (the first five listed by their path under the root) or the root is not a directory; `off` when the directory is absent |
-| `t3` | the T3 Code state database under `~/.t3`, through `sqlite3 -readonly -json <database> <query>`, with the window bounds formatted by observe | `off` when `~/.t3` does not exist; `fail` when the database is missing, unreadable or not a regular file, or `sqlite3` is missing, exits non-zero, writes a diagnostic on stderr at exit 0, or prints output that is not a JSON array |
-| `codex` | `~/.codex/sessions/**/rollout-*.jsonl` with mtime ≥ `since`, first line only; a session that started in the window adds one to its cwd's weight | `ok`, `fail`, `off` when absent |
+| `t3` | the T3 Code state database under `~/.t3`, through `sqlite3 -readonly -json <database> <query>`, with the window bounds formatted by observe | `off` when `~/.t3` does not exist; `fail` when the database is missing, unreadable or not a regular file, or `sqlite3` is missing, exits non-zero, writes a diagnostic on stderr at exit 0, or prints output that is not a JSON array; empty output at exit 0 is no rows, not a failure |
+| `codex` | `~/.codex/sessions/**/rollout-*.jsonl` with mtime ≥ `since`, first line only (read up to about 16 MiB); a session that started in the window adds one to its cwd's weight | `ok`, `fail`, `off` when absent |
 | `ledgers` | `~/.claude/review-ledgers/*.md`, each non-empty line a record (rules below) | `ok`, `fail`, `off` when absent |
-| `gh` | `gh auth status`; then for the 10 repositories with the highest cwd weight: `gh repo view`, merged pull requests (`--search merged:>=<since date> --limit 200`) and failed runs of the default branch (`--created >=<since date> --limit 100`) | `ok`; `fail` when `gh` is missing or at the first `gh` error (non-zero exit, or empty or wrongly shaped JSON), keeping the items of the repositories read before it and recording `repos_read`; a failing `gh auth status` adds the finding `gh-auth` |
+| `gh` | `gh auth status`; then for the 10 repositories with the highest cwd weight: `gh repo view`, merged pull requests (`--search merged:>=<since date> --limit 200`) and failed runs of the default branch (`--created >=<since date> --limit 100`; `main` when `gh repo view` names no default branch) | `ok`; `fail` when `gh` is missing or at the first error of a repository call (non-zero exit, or empty or wrongly shaped JSON), keeping the items of the repositories read before it and recording `repos_read`. A failing `gh auth status` within the deadline only adds the finding `gh-auth`: the repository calls still run and the source can stay `ok` |
 | `replay` | [Replay of PreToolUse decisions](#replay-of-pretooluse-decisions) | `ok`, `fail`, `timeout` (any record cut by the deadline), `off` when `stack` is not on `PATH` |
 
-**cwd weights.** Each transcript scanned adds one to the weight of the first `cwd` it records; each Codex session
+**cwd weights.** Each transcript scanned adds one to the weight of the first `cwd` among the records it parses
+(user records and assistant records with a tool call; a text-only assistant record is skipped unread); each Codex session
 started in the window adds one to its own. A cwd counts for the repository named by its `remote.origin.url` when
 that is a `github.com` URL.
 
@@ -95,17 +96,20 @@ in-window assistant `tool_use` of a tool the guards are wired for: `Bash`, `Powe
   (lowercase letters, digits, `-`). Both prefixes name the same rule.
 - `other-deny`: any other hook error result: another hook, a reason that is not a guard rule id, or several hooks
   in one result.
-- `no-deny`: a result that is not an error. Only an error result is a recorded deny; a successful result whose
-  output reads like a hook error is the tool's own output.
+- `no-deny`: a result that is not an error, or an error result that is not a hook error (an ordinary command
+  failure). Only an error result is a recorded deny; a successful result whose output reads like a hook error is the
+  tool's own output.
 - `unknown`: no result, a result whose content is missing, null or not text, or a user refusal or interruption.
 
 Only `deny:<rule>` and `no-deny` records are compared.
 
-**Selection.** A record whose `cwd` no longer exists, or whose `tool_input` lacks what the guard needs for its tool,
+**Selection.** A record whose `cwd` is not an existing directory, or whose `tool_input` lacks what the guard needs for its tool,
 is `unrecoverable`: not run and not compared. The guards return without a decision or diagnostic when they cannot
 decode the fields they read or the field they judge is empty ([`guard.md`](guard.md#input-encodings)), so a `Bash`
 or `PowerShell` call needs a non-empty string `command`, `Read` a `file_path`, `NotebookRead` a `notebook_path` or
-`file_path`, `Glob` a `pattern`, `mcp__pencil__execute` an `input` or `edits`. A `PowerShell` call is replayed like
+`file_path`, `Glob` a `pattern`, `mcp__pencil__execute` an `input` or `edits`; `tool_input` must be an object,
+and every file-tool path field present (`file_path`, `notebook_path`, `path`, `glob`, `pattern`) must be a string.
+`Grep` needs no field: it replays without `path` or `glob`, but a numeric `path` makes it unrecoverable. A `PowerShell` call is replayed like
 a `Bash` call; one with no `command` is not replayable and reaches neither hook. Identical `(cwd, tool_name,
 tool_input)` payloads run once, and that one replay is compared with each of their records.
 
@@ -147,9 +151,9 @@ for the owner to read, not proof of a regression. Replay findings are never publ
 ## gh version
 
 The first line of `gh --version`, `gh version X.Y.Z …`, gives `vX.Y.Z`; `stack --version --json` gives `gh_model`
-([`cli-config.md`](cli-config.md#version-json)). When they differ, the finding `gh-version` names both and advises
-checking `internal/ghargs` against the installed `gh`: a flag the table lacks makes the guard scan the rest of a call
-as literal text ([`guard.md`](guard.md#gh-publish)). `gh` missing, or a `stack` whose output is not the version
+([`cli-config.md`](cli-config.md#version-json)). When they differ, the finding `gh-version` names both: the guard's
+model of `gh` flags may lag the installed `gh`, and a flag the model lacks makes the guard scan the rest of a call as
+literal text ([`guard.md`](guard.md#gh-publish)). `gh` missing, or a `stack` whose output is not the version
 object, gives the finding `gh-version` with `unknown`.
 
 ## Response
@@ -220,11 +224,11 @@ renamed over the old one, so a reader never sees a partial file:
 | OBS-1 | When a source fails, observe shall mark only that source, keep the other sources' results, and answer `warn`. | `extensions/observe.TestSourceIsolation` |
 | OBS-2 | Observe shall select transcripts by mtime ≥ `since` without an upper bound, count only records in `[since, until)`, and read only complete lines of regular files. | `extensions/observe.TestWindow`, `extensions/observe.TestWindowUnreadable` (FIFO and symlink listed unreadable) |
 | OBS-3 | Observe shall emit the eight signals by the rules of [Signals](#signals) and keep one item per id. | `extensions/observe.TestSignals`, `extensions/observe.TestReferenceUnreadNeedsTranscripts` (no positive `meta-effort` case for `retro.md`) |
-| OBS-4 | When `~/.t3` does not exist, `t3` shall be `off`; when the T3 database under it is missing or unreadable, or `sqlite3` is missing, fails or writes a diagnostic at exit 0, `t3` shall be `fail`; otherwise observe shall query with `sqlite3 -readonly -json` and tally owner, synthetic and unknown rows. | `extensions/observe.TestT3`, `extensions/observe.TestT3RealSQLite`, `extensions/observe.TestT3Unavailable` (no case for a database that is unreadable or not a regular file) |
+| OBS-4 | When `~/.t3` does not exist, `t3` shall be `off`; when the T3 database under it is missing or unreadable, or `sqlite3` is missing, fails or writes a diagnostic at exit 0, `t3` shall be `fail`; otherwise observe shall query with `sqlite3 -readonly -json` and tally owner, synthetic and unknown rows. | `extensions/observe.TestT3`, `extensions/observe.TestT3RealSQLite`, `extensions/observe.TestT3Unavailable` (no case for a database that is unreadable or not a regular file, or for empty `sqlite3` output) |
 | OBS-5 | Observe shall classify recorded decisions as `deny:<rule>`, `other-deny`, `no-deny` or `unknown` from the matching `tool_result`; the recorded reasons `stack guard (<rule>)` and `stack-guard (<rule>)` shall both give `deny:<rule>`. | `extensions/observe.TestRecordedDecision` |
 | OBS-6 | Observe shall replay only guard-wired tools whose cwd exists and whose input carries what the guard needs (others are `unrecoverable`, not run), run identical payloads once and compare that replay with each record, send each payload to `stack` and `stack-guard` on `PATH`, and compare as [Replay of PreToolUse decisions](#replay-of-pretooluse-decisions) states; with `stack-guard` absent it shall add `replay-hook-missing`; a change finding shall name only the tool and the rule ids, never input paths. | `extensions/observe.TestReplay`, `extensions/observe.TestReplayHooks`, `extensions/observe.TestReplayRealHook`, `extensions/observe.TestReplayInputs` (the cap); not asserted: step 2 with the holder failed (not missing) while the other hook denies, and a start failure with both hooks present |
 | OBS-7 | When `gh --version` differs from `gh_model`, observe shall add a `gh-version` finding and answer `warn`; equal versions shall add none. | `extensions/observe.TestGhVersion` |
 | OBS-8 | Observe shall write `latest.json` by temp file and rename with mode 0600 and never answer `block`. | `extensions/observe.TestLatestFile`, `extensions/observe.TestLatestFileRun` |
 | OBS-9 | When its deadline minus the reserve passes, observe shall stop unfinished sources and children, mark them `timeout`, and answer before core's deadline. | `extensions/observe.TestDeadline`, `extensions/observe.TestDeadlineInSteps`, `extensions/observe.TestProtocol` (core adopts the response of a short work deadline); no test checks that a killed child's group is gone at the deadline |
 | OBS-10 | When observe replays a `PowerShell` call it selected for replay, it shall replay it like a `Bash` call, through both hooks (through `stack` alone with `replay-hook-missing` when `stack-guard` is absent); a `PowerShell` call with no `command` shall not be replayable and shall reach neither hook. | `extensions/observe.TestReplayRealHookPowerShell`, `extensions/observe.TestReplayPowerShellPayloads`; the absent-hook path: `extensions/observe.TestReplayHooks` (asserted for `Bash` only) |
-| OBS-11 | Observe shall answer `warn` when a source failed or timed out, or when any finding exists (`gh-auth`, `replay-change`, `replay-hook-missing`, `gh-version`, `latest-not-written`, `internal-error`), and `pass` otherwise. | `extensions/observe.TestSourceIsolation` (a failed source), `extensions/observe.TestDeadline` (a timed-out source), `extensions/observe.TestGhAuthFinding`, `extensions/observe.TestReplayHooks` (`replay-hook-missing`), `extensions/observe.TestReplayRealHook` (`replay-change`), `extensions/observe.TestGhVersion`, `extensions/observe.TestLatestFileRun` (`latest-not-written`); the `warn` of `replay-change` and `replay-hook-missing` is asserted only alongside a `gh-version` finding; `internal-error`: no test |
+| OBS-11 | Observe shall answer `warn` when a source failed or timed out, or when any finding exists (`gh-auth`, `replay-change`, `replay-hook-missing`, `gh-version`, `latest-not-written`, `internal-error`), and `pass` otherwise. | `warn` asserted with that cause alone: `extensions/observe.TestSourceIsolation` (a failed source), `extensions/observe.TestGhAuthFinding` (`gh-auth`, with `gh` still `ok`), `extensions/observe.TestGhVersion` (`gh-version`), `extensions/observe.TestLatestFileRun` (`latest-not-written`); `extensions/observe.TestDeadline` (a timed-out source, `warn`). The replay findings are generated in `extensions/observe.TestReplayRealHook` (`replay-change`, no status assertion) and `extensions/observe.TestReplayHooks` (`replay-hook-missing`, `warn` asserted alongside `replay-change` and other findings); no test isolates either as the only cause of `warn`, and no test covers `internal-error` |

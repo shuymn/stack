@@ -35,8 +35,9 @@ Moved to [improve.md](improve.md): [Enablement](improve.md#enablement), [Target]
 [Open-PR gate](improve.md#open-pr-gate), [Week stamp](improve.md#week-stamp), [Evidence](improve.md#evidence),
 [Claiming the week](improve.md#claiming-the-week), [Worktree](improve.md#worktree),
 [Model call](improve.md#model-call), [Billing](improve.md#billing), [Result checks](improve.md#result-checks),
-[Publication](improve.md#publication), [Cleanup](improve.md#cleanup), [Response](improve.md#response) and
-[Stamp file](improve.md#stamp-file).
+[Publication](improve.md#publication), [Cleanup](improve.md#cleanup), [Time budget](improve.md#time-budget),
+[Response](improve.md#response), [Stamp file](improve.md#stamp-file) and
+[Owner check](improve.md#owner-check-effective-settings).
 
 ### 3.5 State files
 
@@ -105,7 +106,7 @@ Moved to [improve.md#decisions](improve.md#decisions).
 | ID | Moved to |
 |---|---|
 | P1 | owned and tested by `shuymn/dotfiles` (`docs/stack-cycle.md`, `tests/test_stack_cycle.py`) |
-| P2 | dropped: a one-time measurement on the owner's machine |
+| P2 | [observe.md](observe.md#contract-checks) OBS-1, OBS-2, OBS-8 (the counts, window and `latest.json` contract); its real-machine run is dropped |
 | P3 | (a) [observe.md](observe.md#contract-checks) OBS-6; (b) dropped: a one-time measurement on the owner's machine |
 | P4 | [observe.md](observe.md#contract-checks) OBS-7 |
 | P5 | (b) [improve.md](improve.md#contract-checks) IMP-6; (c) IMP-10; (a) and the first-run measurements dropped |
@@ -120,7 +121,7 @@ Moved to [improve.md#decisions](improve.md#decisions).
 | ID | EARS claim | Test | Required assertions |
 |---|---|---|---|
 | K1 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-6. | | |
-| K2 | Non-test files under `extensions/` shall not import `internal/`, and `cmd/`, `internal/` shall not import `extensions/`; extension tests may import `proctest` and `gittest`. | `golangci-lint` depguard in `scripts/test` | checked once in the PR: a scratch import in each forbidden direction fails lint, an extension test importing `proctest` passes |
+| K2 | Non-test files under `extensions/` other than `extensions/guard` shall not import `internal/` (`extensions/guard` may import exactly `internal/shell`, `internal/powershell`, `internal/ghargs`, `internal/paths` and `internal/hookio`), and `cmd/`, `internal/` shall not import `extensions/`; extension tests may import `proctest` and `gittest`. | `golangci-lint` depguard in `scripts/test` | checked once in the PR: a scratch import in each forbidden direction fails lint, an extension test importing `proctest` passes |
 | O1 | Moved to [observe.md](observe.md#contract-checks) OBS-1. | | |
 | O2 | Moved to [observe.md](observe.md#contract-checks) OBS-2. | | |
 | O3 | Moved to [observe.md](observe.md#contract-checks) OBS-3. | | |
