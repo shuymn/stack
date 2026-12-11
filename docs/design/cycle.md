@@ -55,7 +55,9 @@ A manual run is `stack run cycle --ext observe`, then `stack run cycle --ext imp
   30-min stage deadline, keeps a reserve at its end for cleanup and the response, and cuts every child's timeout to
   fit ([`observe.md`](observe.md#input-window-and-deadline), [`improve.md`](improve.md#time-budget)). Core's
   deadline is then reached only on an abnormal path.
-- **Children.** Every tool an extension starts gets a timeout from the extension's deadline and an environment
+- **Children.** Each extension captures at most 32 MiB of a child's stdout and 64 KiB of its stderr; more stdout
+  makes the call fail, more stderr is dropped (a replay hook whose stderr passed the cap is not comparable). Every
+  tool an extension starts gets a timeout from the extension's deadline and an environment
   without the Git repository-location variables (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, `GIT_COMMON_DIR`,
   `GIT_OBJECT_DIRECTORY`, `GIT_ALTERNATE_OBJECT_DIRECTORIES`, `GIT_NAMESPACE`). On macOS and Linux the child starts
   in its own process group; the whole group is killed at the timeout, and again after the direct child exits, so a
@@ -78,7 +80,7 @@ A manual run is `stack run cycle --ext observe`, then `stack run cycle --ext imp
 |---|---|---|---|
 | `~/.local/state/stack/cycle/` | the cycle job | the dotfiles statusline, owner | files, formats and lifetimes: `shuymn/dotfiles` `docs/stack-cycle.md` |
 | `~/.local/state/stack/observe/latest.json` | `stack-observe` | `stack-improve`, `stack-jev-classify`, the cycle job, owner | replaced by each observe run that writes it |
-| `~/.local/state/stack/improve/<YYYY>-W<ww>` | `stack-improve` | `stack-improve`, owner | one per ISO week; `patch` holds the first 256 KiB of the diff plus a cut marker, the other fields are small but not capped; never pruned automatically |
+| `~/.local/state/stack/improve/<YYYY>-W<ww>` | `stack-improve` | `stack-improve`, owner | one per ISO week; `patch` holds the diff, cut to its first 256 KiB plus a marker only when longer, the other fields are small but not capped; never pruned automatically |
 | `~/.local/state/stack/improve/lock` | `stack-improve` | `stack-improve` | permanent empty file; the lock lives only while a run holds it |
 | `~/.local/state/stack/improve/work/<YYYY>-W<ww>/` | `stack-improve` | — | removed at the end of the run that created it; a leftover of an abnormal end is reported, never removed by a run |
 | `~/.config/stack/improve.toml` | owner | `stack-improve` | owner-managed opt-in |
@@ -92,8 +94,8 @@ A change is one pull request on the target repository's `origin`, branch `improv
 owner's own `gh` and `git` credentials after the Codex check found no HIGH finding; its body ends with the evidence
 URLs. The owner reviews it, merges it as any other pull request there, and runs `make apply`. A change that could
 not be published (`proposal:*`, `pushed-no-pr`, `publish-unknown`, `failed:*`) is a `warn` in the cycle job's
-`last.json` and in the statusline (so is a published or `no-change` run with a finding, such as an unknown cost), with the patch, or the branch, OID, title and body, in the week's stamp
-([`improve.md`](improve.md#stamp-file)).
+`last.json` and in the statusline (so is a published or `no-change` run with a finding, such as an unknown cost), with what the stamp could record: the patch, or the branch, OID, title and body
+([`improve.md`](improve.md#stamp-file)). A failed stamp claim or a failed diff read leaves no patch.
 
 ## Decisions
 

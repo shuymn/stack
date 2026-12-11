@@ -106,7 +106,7 @@ Moved to [improve.md#decisions](improve.md#decisions).
 | ID | Moved to |
 |---|---|
 | P1 | owned and tested by `shuymn/dotfiles` (`docs/stack-cycle.md`, `tests/test_stack_cycle.py`) |
-| P2 | [observe.md](observe.md#contract-checks) OBS-1, OBS-2, OBS-8 (the counts, window and `latest.json` contract); its real-machine run is dropped |
+| P2 | [observe.md](observe.md#contract-checks) OBS-1, OBS-2, OBS-8 (the counts, window and `latest.json` contract) and [observe.md#response](observe.md#response) (the per-signal counts); its real-machine run is dropped |
 | P3 | (a) [observe.md](observe.md#contract-checks) OBS-6; (b) dropped: a one-time measurement on the owner's machine |
 | P4 | [observe.md](observe.md#contract-checks) OBS-7 |
 | P5 | (b) [improve.md](improve.md#contract-checks) IMP-6; (c) IMP-10; (a) and the first-run measurements dropped |
