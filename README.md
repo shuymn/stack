@@ -109,15 +109,16 @@ paths = ["home/dot_claude/skills/**"]
 
 The scheduled daily run (`launchd`, macOS) lives in `shuymn/dotfiles`: each morning the `stack-cycle` job runs
 observe and, when observe wrote a fresh `latest.json`, `jev-classify` and then improve (which does nothing unless
-enabled as above). A `stack run cycle` without `--ext` runs the default selection: observe, `jev-classify`, improve.
+enabled as above). A `stack run cycle` without `--ext` runs `[stages].cycle`, by default observe, `jev-classify`, improve.
 The job's order and validity rules are in [`cycle.md`](docs/design/cycle.md#the-cycle-in-use) and the job's own docs
 in `shuymn/dotfiles`.
 
 ## Jev
 
 The Jev extensions send data to TypeSafe's Jev API only with a key. One key serves every Jev extension: a key the
-cycle job can read (the key file, or the variable in the job's environment) also makes the scheduled job send the
-week's owner replies through `stack-jev-classify` (below), whether or not improve is enabled.
+cycle job can read (the key file, or the variable in the job's environment) also lets the scheduled job send the
+week's owner replies through `stack-jev-classify` (below), whether or not improve is enabled, when it is installed,
+qualification is enabled and the week has eligible replies.
 
 Set `TYPESAFE_API_KEY` or use `~/.config/stack/jev/key`; a non-blank environment value takes precedence. On Unix,
 use a key file you own with mode `0600`. At the silent prompt of the snippet below (Bash or zsh), enter the key and

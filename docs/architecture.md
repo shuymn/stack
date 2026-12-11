@@ -27,7 +27,7 @@ Everything else is an extension, configuration, or external. The core holds:
 - the stages and the extension protocol: discovery, request and response, deadlines, aggregation and `stack run`
   ([`extensions.md`](design/extensions.md));
 - the guarantee that each stage fires where the core runs it: `entry` after `kit open`, and at the compact restore
-  when a kit was restored, `[stages].entry` is not empty and time remains; the checked
+  when a kit was restored, `[stages].entry` is not empty and the runner's deadline is at least 1 s away; the checked
   `stack pr merge` that runs `merged` ([`merge.md`](design/merge.md)), and the raw `gh pr merge` deny, without which
   `merged` could be bypassed ([`guard.md`](design/guard.md#two-hooks));
 - repository discovery from the working directory, ignoring a git hook's repository variables
