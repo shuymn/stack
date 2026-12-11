@@ -8,8 +8,8 @@ is a follow-up in `shuymn/dotfiles` (§7).
 Legacy sources are cited by their deployed path (`~/.claude/...`, deployed from `shuymn/dotfiles:home/dot_claude/`,
 byte-identical today) and `dotfiles:scripts/kaizen/public-check`.
 
-`docs/design/core-stages.md` (architecture v11) supersedes parts of this design; for the current core-stage and
-guard rules see its §4.10 (what it overrides here).
+`docs/design/core-stages.md` (architecture v11) supersedes parts of this design; for the current core-stage rules
+see its §4.10 (what it overrides here), and for the guard rules [guard.md](guard.md).
 
 §4.1, §4.1.1, §4.2 and §4.2.1 are also the contract for programs and agents outside this repository that read kit files,
 `sessions/<id>.kits` or the restored text; `docs/design/kit-contracts.md` §2 indexes them.
@@ -368,12 +368,12 @@ those callers.
 | P9 | Moved to [compaction.md](compaction.md#contract-checks) CMP-1. | | | |
 | P10 | Moved to [compaction.md](compaction.md#contract-checks) CMP-2. | | | |
 | P11 | Moved to [compaction.md](compaction.md#contract-checks) CMP-3. | | | |
-| P12 | Moved to [public-check.md](public-check.md#contract-checks) PUB-2. | | | |
+| P12 | Moved to [public-check.md](public-check.md#contract-checks) PUB-2 (the scan) and PUB-4 (CLI exit codes). | | | |
 | P13 | When `pr merge` merges without `--auto`, it shall merge only the checked full head SHA, after every check of that SHA passed (or none exist and `--allow-no-checks` is given) and `.claude/merge-check` is absent or passed; with `--auto`, steps 1–8 shall check that SHA, the submission shall require it, and success shall require a verified merge of it; a merge of any other head (GitHub cannot pin the head it later merges while auto-merge is active) is reported as a failure (§4.4 step 10). | §3 | stdout `MERGED <H> …`; refusals exit 1 | scratch GitHub repo PR: stale SHA, failing check, no checks without the flag, refusing merge-check, then success; `--auto`: a dotfiles PR whose gate status is absent until auto-merge is enabled merges `H` |
 | P14 | Moved to [guard.md](guard.md#contract-checks) GRD-6. | | | |
 | P15 | Moved to [extensions.md](extensions.md#contract-checks) EXT-7. | | | |
 | P16 | Moved to [extensions.md](extensions.md#contract-checks) EXT-2 (block) and EXT-5 (malformed or timed-out output). | | | |
-| P17 | Moved to [public-check.md](public-check.md#contract-checks) PUB-1. | | | |
+| P17 | Moved to [public-check.md](public-check.md#contract-checks) PUB-1 (the Windows path forms, on all three CI OSes); the cross-platform CLI and hook input and output: [cli-config.md](cli-config.md#contract-checks) CFG-5 and the CI job of AGENTS.md. | | | |
 | P18 | Moved to [guard.md](guard.md#contract-checks) GRD-7. | | | |
 | P19 | Removed command: [cli-config.md](cli-config.md#contract-checks) CFG-7. | | | |
 | P20 | Moved to [compaction.md](compaction.md#contract-checks) CMP-7. | | | |

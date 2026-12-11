@@ -73,9 +73,17 @@ Both hooks judge a `Bash` `command` through one parse, at the payload `cwd`:
   word is static when it holds only literal and quoted literal text; any expansion makes it dynamic), a static word
   marked when its leading `~` is unquoted; its stdin (a bound heredoc or here-string, or a literal `< F`; a pipe is
   dynamic); and its known working directory.
-- **Known working directory.** Starts as the payload `cwd` and changes only across `cd X && …` with a static `X`
-  (the rest of that `&&` chain runs only if `cd` succeeded). After `cd X; …`, `cd X || …` or a `cd` that is not
-  static it is unknown. On Windows it is unknown after `cd /` ([`cli-config.md`](cli-config.md#paths)).
+- **Known working directory.** Starts as the payload `cwd`. Across `cd X && …` with a static `X` it becomes `X`
+  (the rest of that `&&` chain runs only if `cd` succeeded); `cd && …` and `cd ~ && …` make it home. After
+  `cd X; …`, `cd X || …`, `cd - && …`, a `cd` that is not static, `pushd` or `env -C` it is unknown. A `cd` inside
+  `( … )` does not change it outside the subshell, and a nested `bash -c` script starts from the call's working
+  directory. On Windows it is unknown after `cd /` ([`cli-config.md`](cli-config.md#paths)). An absolute path
+  resolves whether or not the working directory is known; a relative one under an unknown working directory is not
+  judged.
+- **Stdin redirects.** The stdin of a group or loop (`{ …; } <<'EOF'`, `( … ) < F`, `done <<< '…'`) is the stdin of
+  the calls inside it. A `< F` resolves against the working directory where the redirect stands, so
+  `(cd docs && gh … -F -) < body.md` reads `body.md` of the outer directory. A duplicated or closed stdin (`<&3`,
+  `<&-`) is dynamic.
 - **Nesting.** The parse recurses into `bash|sh|zsh -c '<literal>'`, `eval '<literal>'`, a `bash`/`sh`/`zsh` call
   whose stdin is a literal heredoc or here-string, and `$(…)` or backticks, to depth 2. Quoted text and heredoc
   bodies of other commands never become calls.
@@ -90,8 +98,9 @@ Both hooks judge a `Bash` `command` through one parse, at the payload `cwd`:
   heredoc fed to `bash`/`sh`/`zsh` keeps the handoffs of its script; a script passed as a here-string
   (`bash <<< '…'`) does not.
 
-A program matches by the basename of its static first word, without a `.exe` suffix in any case (`/opt/…/gh`,
-`gh.exe`); a dynamic first word matches nothing. Paths a rule opens resolve
+A command name (`gh`, `rm`) matches the basename of a call's static first word, without a `.exe` suffix in any
+case, so an absolute or relative path to the program matches too (`/opt/…/gh`, `gh.exe`); a dynamic first word
+matches nothing. Paths a rule opens resolve
 against the call's known working directory by the rules of [`cli-config.md`](cli-config.md#paths), with the Git Bash
 forms on Windows; a path that cannot be resolved is not judged.
 
@@ -137,17 +146,21 @@ directory (`cat key`) or through a symlink elsewhere ([Static scope](#static-sco
 
 ### gh-publish
 
-`stack-guard`. For each `gh` call, the argv is parsed as `gh` parses it (below), and the published inputs of the
+`stack-guard`. For each `gh` call, the argv is parsed as `gh` parses it (below), and the inspected inputs of the
 table are collected. A local-path hit of the [shared matcher](public-check.md#local-path-matcher) in any of them
 denies; private terms are not checked here. Body files (`--body-file F` and the like, `-F k=@F`, `--input F`) resolve
 against the call's known working directory and are read whole, with no size cap, when they are regular files; an
 unknown working directory, an unreadable file or anything that is not a regular file (a FIFO, a device, a directory:
 opening a FIFO would block) skips that input. The argument word naming a body file is not scanned (it is not
-published); any hit inside the file denies, also one equal to the file's own path. An effective help skips every rule
-for that call (`gh` only prints help), and an effective `pr create --dry-run` skips its publish inputs (`gh` prints
-the pull request and creates nothing).
+published); any hit inside the file denies, also one equal to the file's own path.
 
-| gh command (aliases) | Published inputs | File and stdin inputs |
+An effective help skips gh-publish and raw-merge for that call (`gh` only prints help); it does not skip secrets,
+which judges the whole command text first, so `gh pr create --help -F .dev.vars` still denies. An effective
+`pr create --dry-run` skips the call's inspected inputs, because `gh` creates no pull request; `gh` may still push
+the branch and create a fork before printing the preview, and the guard does not judge that push (pushed commits
+are what `stack-public check` scans, [`public-check.md`](public-check.md)).
+
+| gh command (aliases) | Inspected inputs | Inspected file and stdin inputs |
 |---|---|---|
 | `pr create` (`pr new`), `issue create` (`issue new`) | `-t/--title`, `-b/--body`; the alt text after `#` in each `--attach` value (it becomes image alt text in the body), on every `pr`/`issue` `create`, `edit` and `comment` command that takes `--attach` | `-F/--body-file F`; `F` = `-` reads the call's stdin |
 | `pr edit`, `issue edit` | `-t/--title`, `-b/--body` | `-F/--body-file` |
@@ -155,8 +168,9 @@ the pull request and creates nothing).
 | `release create` (`release new`), `release edit` | `-t/--title`, `-n/--notes` | `-F/--notes-file`; asset operands excluded |
 | `api` with an effective method other than `GET` | every `-f/--raw-field` and `-F/--field` value | `-F k=@F` (`@-` reads stdin), `--input F` (`-` reads stdin) |
 
-Not published: a read-only `gh api` (`GET`, no fields), `--jq`, `--template` and `-H` values, `-R` values, release
-asset paths, and the file path of an `--attach` value (before `#`). The call's stdin is its bound heredoc or
+Not inspected, although some are sent: the fields of a `gh api` call whose effective method is `GET` (`gh` sends
+them as query parameters), `-H` header values, `--jq` and `--template` values, `-R` values, release asset paths,
+and the file path of an `--attach` value (before `#`). The call's stdin is its bound heredoc or
 here-string or a literal `< F`; a pipe is dynamic and skipped. `--fill`, `--fill-first` and `--fill-verbose` copy
 commit text that this hook does not see ([Static scope](#static-scope)).
 
@@ -176,8 +190,9 @@ repeatable. The table models one `gh` release, which `stack --version --json` re
 - `gh api` method: the `-X/--method` value, else `POST` when any field or `--input` is given, else `GET`.
 - A flag missing from the table (a newer `gh`) stops parsing with an unknown-flag error. The call is then denied if
   an input collected before the error has a hit, and otherwise every word from the failing one on is scanned as
-  literal text for local paths, so parsing never silently stops before a later published input. The deny reason
-  names the word where parsing stopped and the modelled `gh` release.
+  literal text for local paths, so parsing never silently stops before a later published flag value. Only the words
+  are scanned: a later `--body-file F` is not opened, so a hit only inside that file passes. The deny reason names
+  the word where parsing stopped and the modelled `gh` release.
 
 ### raw-merge
 
@@ -188,7 +203,7 @@ Core hook. A `gh` call is denied when it:
   `/repos/…` and `repos/…` are one endpoint; an absolute URL's scheme, host, Enterprise `api/v3/` prefix and any
   query string stripped too), is `repos/<o>/<r>/pulls/<n>/merge`;
 - is `gh api graphql` whose query (inline through `-f`/`-F query=…`, from `-F query=@F`, or the `query` of an
-  `--input F` JSON file) is a document with a `mutation` operation whose selection set, following fragment spreads
+  `--input F` JSON file; `-F query=@-` and `--input -` read the call's static stdin, as gh-publish does) is a document with a `mutation` operation whose selection set, following fragment spreads
   and inline fragments of the same document, selects a field named (not aliased) `mergePullRequest` or
   `enablePullRequestAutoMerge`. The field denies inside a named fragment or an inline fragment of a mutation and
   under an alias (`m: mergePullRequest(…)`). A query, a comment, a string or an alias that only mentions the name
@@ -213,9 +228,11 @@ unknown working directory is not judged. Child paths (`.git/hooks`, `~/src`), gl
 ### pencil
 
 `stack-guard`, for `mcp__pencil__execute`, unless `deny_pencil_generate = false`. It denies executed code that calls
-a function or method whose name starts with `generate`, case-insensitively: an identifier or the property of a member
-expression (`Generate(…)`, `x.Generate(…)`, `generateImage(…)`; `regenerate()` passes). A helper of the user's own
-named `generate*` is denied too, and the reason says to rename it.
+a function or method whose name, known statically, starts with `generate`, case-insensitively: an identifier, the
+property of a member expression, or a constant string or template index (`Generate(…)`, `x.Generate(…)`,
+`generateImage(…)`, `api?.generate?.()`, `api['generateImage'](…)`, ``api[`Generate`](…)``; `regenerate()` passes).
+A computed name (`api[name](…)`) or a constant index spelled with escapes is not judged. A helper of the user's own named
+`generate*` is denied too, and the reason says to rename it.
 
 - `input` is parsed as the body of an async function, so top-level `return` and `await` parse, and walked, which
   reaches calls inside `${…}` of nested templates. `Print("Generate()")`, a template literal whose text holds
@@ -252,21 +269,26 @@ extensions. This section owns its schema for both readers, `stack-guard` and `st
 and a `[safety]` table left in `config.toml` gets the unknown-key warning and changes nothing
 ([`cli-config.md`](cli-config.md#configtoml)).
 
-| Key | Type | Default | Read by |
+| Key | Type | Default | Used by |
 |---|---|---|---|
-| `secrets` | array of strings | the T3 Code secrets directory under `~/.t3`, `.dev.vars` and the Jev key file `~/.config/stack/jev/key` | `stack-guard` ([secrets](#secrets)) |
+| `secrets` | array of strings | the T3 Code secrets directory (home, then the components `.t3`, `userdata` and `secrets`), `.dev.vars` and the Jev key file `~/.config/stack/jev/key` | `stack-guard` ([secrets](#secrets)) |
 | `private_terms` | string, a path | `~/.config/stack/private-terms` | `stack-public` ([`public-check.md`](public-check.md#private-terms)) |
 | `deny_pencil_generate` | boolean | `true` | `stack-guard` ([pencil](#pencil)) |
 
+"Used by" names the reader that acts on a key; both readers load and validate the whole file, so a wrongly typed key
+breaks it for both (a wrongly typed `secrets` makes `stack-public` fail closed, a wrongly typed `private_terms` makes
+`stack-guard` drop every custom entry).
+
 - A missing file or key means the default. A configured `secrets` list replaces the default list, except that the
-  Jev key file is always kept: it is appended when the list does not name it, and repeats of it are dropped, so a
-  custom list cannot unprotect it. Only an explicit `deny_pencil_generate = false` turns the pencil rule off; no other
+  Jev key file is always kept: it is appended when the list does not name it (`secrets = []` leaves only it), and
+  repeats of it are dropped, so a custom list cannot unprotect it. Only an explicit `deny_pencil_generate = false` turns the pencil rule off; no other
   rule has a switch.
 - `~` in values expands to home ([`cli-config.md`](cli-config.md#paths)).
 - Keys are matched by their exact name. Every other key, a case variant of a known one included, is ignored with a
   warning `<file>: unknown key <key>`.
-- A broken file (a syntax or type error, or a file that exists but cannot be read) yields the defaults as a whole:
-  no custom entry of it is kept until it is fixed.
+- A broken file (a syntax or type error, or a file that exists but cannot be read, a directory included) yields the
+  defaults as a whole: no custom entry of it is kept until it is fixed. The error names the file, and the line when
+  the decoder reports one.
 
 Per reader:
 
@@ -336,9 +358,9 @@ Where precision would need new machinery, a rule keeps the simpler behaviour and
 | GRD-1 | The Bash command analysis shall return, statement by statement, the calls behind wrappers, `bash -c`, bash heredocs, `$(…)` and `&&`, with static words, bound stdin and the known working directory, no call for a quoted mention, the statements before a later syntax error but not the tail, a line only zsh parses, and handoff ranges only for the forms of [Bash command analysis](#bash-command-analysis). | `internal/shell.TestParseCalls`, `internal/shell.TestParseWords`, `internal/shell.TestParseCwd`, `internal/shell.TestParseStdin`, `internal/shell.TestParseStdinDir`, `internal/shell.TestParseSyntaxError`, `internal/shell.TestParseHandoffs`, `internal/shell.TestParseDepth`, `internal/shell.TestParseDepthZero` |
 | GRD-2 | When a `Read`, `NotebookRead`, `Grep` or `Glob` call targets a secret (by its path relative to `cwd`, its symlink target for `Read`, a `Grep` `path` or `glob`, or a `Glob` `pattern`), `stack-guard` shall deny it; `.dev.vars.example` and `secrets-example` shall pass. | `extensions/guard.TestSecretsFileTools` |
 | GRD-3 | When a `Bash` command mentions a secret outside a handoff substitution, `stack-guard` shall deny it; when the secret appears only inside a handoff substitution, the secrets rule shall not deny. | `extensions/guard.TestSecretsBash` |
-| GRD-4 | When a statically known published input of a `gh` call (flag, body file, bound heredoc or `< F`) contains a local path, `stack-guard` shall deny it, including after an unknown flag; release asset paths, a read-only `gh api` and the body file's own path as the argument shall pass. | `extensions/guard.TestGhPublish` |
-| GRD-5 | The core hook shall deny raw merges (`gh pr merge` without effective help or `--disable-auto`, `gh api` PUT merge endpoints, GraphQL merge mutations) and allow everything else, including a secret read, `rm -rf /` and a Pencil `Generate()`. | `internal/guard.TestRawMerge`, `internal/cli.TestPreToolUseCoreOnly` |
+| GRD-4 | When a statically known inspected input of a `gh` call (flag, body file, bound heredoc or `< F`) contains a local path, `stack-guard` shall deny it, including after an unknown flag (by the literal words); a `< F` shall be read in the working directory where the redirect stands; release asset paths, a read-only `gh api` and the body file's own path as the argument shall pass, and a body file holding its own path shall deny; a FIFO body file shall be skipped. | `extensions/guard.TestGhPublish`, `extensions/guard.TestGhPublishOwnPath`, `extensions/guard.TestGhPublishStdin`, `extensions/guard.TestSkipsFIFOBodyFile` (Unix only); the `GET` fields: `internal/ghargs.TestAPI`. No test asserts that a `pr create --dry-run` push is unjudged, that help leaves secrets judging, or that a body file after an unknown flag is not opened |
+| GRD-5 | The core hook shall deny raw merges (`gh pr merge` without effective help or `--disable-auto`, `gh api` PUT merge endpoints, GraphQL merge mutations) and allow everything else, including a secret read, `rm -rf /` and a Pencil `Generate()`. | `internal/guard.TestRawMerge`, `internal/cli.TestPreToolUseCoreOnly` (no test sends a GraphQL query through `-F query=@-` or `--input -` to the hook) |
 | GRD-6 | When a recursive `rm` targets `/`, home, a drive root or an existing `.git` directory, `stack-guard` shall deny it, and nothing else. | `extensions/guard.TestRmRoot` |
-| GRD-7 | While `deny_pencil_generate` is not `false`, `stack-guard` shall deny a Pencil `execute` whose code calls a function or method named `generate*` (case-insensitive; not in strings, comments or regular expression literals), judging unparsable `input` and each `edits[].replace` by the token fallback. | `extensions/guard.TestPencil` |
+| GRD-7 | While `deny_pencil_generate` is not `false`, `stack-guard` shall deny a Pencil `execute` whose code calls a function or method whose name, known statically (identifier, member property, constant string or template index), starts with `generate` (case-insensitive; not in strings, comments or regular expression literals the parser reads), and allow a computed name; it shall judge unparsable `input` and each `edits[].replace` by the token fallback, which may read a regular expression after `)`, `]`, `}` or an identifier as code. | `extensions/guard.TestPencil` (the fallback's regular expression is asserted only after `=`; no case fixes the ambiguous position) |
 | GRD-8 | `stack-guard hook claude pre-tool-use` shall decide secrets, gh-publish, rmroot and pencil with reasons starting `stack-guard (<rule>): `, print usage and exit 2 without exactly that argv, and allow a malformed payload silently; the core binary shall deny none of its goldens. | `extensions/guard.TestBinary`, `extensions/guard.TestGolden` |
-| GRD-9 | While `safety.toml` is absent or invalid, `stack-guard` shall apply the defaults (the default secrets and the pencil deny) and keep no custom entry of a broken file. | `extensions/guard.TestSafetyConfig` |
+| GRD-9 | While `safety.toml` is absent or invalid, `stack-guard` shall apply the defaults (the default secrets and the pencil deny) and keep no custom entry of a broken file; under any `secrets` list the Jev key file shall stay a secret, appended once when missing. | `extensions/guard.TestSafetyConfig`, `extensions/guard.TestJevKeySecret`, `extensions/internal/safety.TestLoadBroken`, `extensions/internal/safety.TestLoadJevKeyKept` |

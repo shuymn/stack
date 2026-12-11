@@ -136,14 +136,15 @@ it), a word that is not static (a variable or interpolation, whose value may hol
 quoted `--%` (dropped too) and a later `--%` or `` `--% `` (its tail joins the region).
 
 An ambiguous word keeps its static text, so checks still match it, but nothing in the region can prove a call
-harmless: raw-merge never counts a `--help`, `--disable-auto` or `--dry-run` found there
+harmless: raw-merge never counts a `--help` or `--disable-auto` found there, nor gh-publish a `--help` or
+`--dry-run`
 (`gh pr merge 7 --squash '--%' '--body=a"b' --help` denies); rmroot still matches its operands
 (`& rm.exe -r '--%' '' .git` denies); gh-publish still reads its body files
 (`gh pr comment 1 '--%' '--body=a"b' --body-file=b.md` denies). The over-denies this accepts stay inside the region:
 `gh pr merge 7 '--%' '' --help` and `gh pr merge 7 '--%' '--%' --help` deny although both engines pass a separate
 `--help`. A cmdlet keeps such a value as an ordinary argument (`Write-Output a '--%' b`); a dynamic word whose value
-may be `--%` (`"--$('%')"`, which both engines also drop) is not modelled, nor is the engine an explicit
-`powershell.exe` or `pwsh` wrapper names.
+may be `--%` (`"--$('%')"`, which both engines also drop) is not modelled. A script run through an explicit
+`powershell.exe` or `pwsh` is judged by these rules whatever engine version that wrapper starts.
 
 Known differences kept: a cmdlet's `--%` tail is trimmed and an empty one dropped, where both engines pass it
 untrimmed and `Write-Output --%` passes an empty value (no rule judges that text); and in a native array whose
@@ -302,8 +303,10 @@ through `Bash`. The rule ID and the `stack-guard (secrets): ` prefix are kept; t
 ### rmroot
 
 `stack-guard`. A cmdlet-kind `Remove-Item` call (name or alias, module-qualified or not) with `-Recurse` effective
-denies, on every host, when a path operand is the home directory, a drive root or an existing `.git` directory (same
-rule ID and reason as for `Bash`). The operand, after its trailing separators and terminal `.` components are
+denies when a path operand is the home directory, an existing `.git` directory, on Windows a drive root, and on
+other hosts the root `/` (`ri -r /` on Linux; same rule ID and reason as for `Bash`). `-Recurse` and `-WhatIf` are
+judged only as bare switches or with a literal `$true` or `$false` (`-Recurse:$true`); any other value
+(`-Recurse:$x`) leaves the call unjudged, even on a known root. The operand, after its trailing separators and terminal `.` components are
 trimmed, must end in a `.git` component that is a directory itself (not followed through a symlink); `..` is not
 collapsed (through a symlink a lexical collapse can name another directory), so forms such as `.git/hooks/..` are not
 judged, and `.git/.` checks a `.git` symlink itself, not its target.
@@ -387,9 +390,10 @@ allowed by the call rules (secrets still scans the text):
 
 ## Replay (owned by observe)
 
-`stack-observe` replays `PowerShell` calls through both hooks like `Bash` calls: a `PowerShell` call counts as
-replayable only with a non-empty string `command`, and a call with no `command` is not replayable and reaches neither
-hook. The replay contract is otherwise `stack-observe`'s.
+`stack-observe` replays each `PowerShell` call it selects for replay through both hooks like a `Bash` call. A
+`PowerShell` call counts as replayable only with a non-empty string `command`; a call with no `command` is not
+replayable and reaches neither hook. Which calls are selected (working directory, duplicates, limits, missing hooks)
+is `stack-observe`'s replay contract.
 
 ## Decisions
 
@@ -478,13 +482,13 @@ Every allow case of these tests is paired with a deny case that differs only in 
 | ID | Claim (EARS) | Tests |
 |---|---|---|
 | PS-1 | The recognizer shall return the command calls of the positions of [Recognizer](#recognizer), with exact argv and command kind, nested scripts with their dialect and consumed depth, and no call for literal quoted text outside `$(…)`. | `internal/powershell.TestParse`, `internal/powershell.TestParseKind`, `internal/powershell.TestParseNested`, `internal/powershell.TestParseKnownVariables`, `internal/powershell.TestParseCommaGroups`, `internal/powershell.TestParseStdin`, `internal/powershell.TestParseCwd`, `internal/powershell.TestParseCwdGrowth`, `internal/powershell.TestParseCwdBudgetInBlocks`, `internal/powershell.TestParseBinding`, `internal/powershell.TestParseFailure`, `internal/powershell.TestParseDeepNesting`, `internal/powershell.TestAmbiguousRegion`, `internal/powershell.TestShellCall` |
-| PS-2 | When a `PowerShell` `gh` call merges, the core hook shall deny it with the `stack guard (raw-merge): ` reason, and every probe the recognizer denied shall still deny except the measured forms where both engines pass a harmless argv. | `internal/guard.TestRawMergePowerShell`, `internal/guard.TestRawMergePowerShellTilde`, `internal/guard.TestRawMergePowerShellNoNewAllow` |
+| PS-2 | When a `PowerShell` `gh` call merges, the core hook shall deny it with the `stack guard (raw-merge): ` reason, and every probe the recognizer denied shall still deny except the measured forms where both engines pass a harmless argv. | `internal/guard.TestRawMergePowerShell`, `internal/guard.TestRawMergePowerShellTilde`, `internal/guard.TestRawMergePowerShellNoNewAllow`, `internal/guard.TestRawMergePowerShellCurrentDrive` (Windows: a query file rooted on the current drive) |
 | PS-3 | When a `PowerShell` command mentions a configured secret in any separator or case form the host treats as the same path, `stack-guard` shall deny it with the `stack-guard (secrets): ` reason and the PowerShell advice; no handoff form shall pass. | `extensions/guard.TestSecretsPowerShell` |
 | PS-4 | When a `PowerShell` `gh` call publishes a path the local-path matcher recognizes (a flag, a body file or a piped literal here-string), `stack-guard` shall deny it with the `stack-guard (gh-publish): ` reason. | `extensions/guard.TestGhPublishPowerShell`, `extensions/guard.TestPowerShellNoNewAllow` |
-| PS-5 | When a `PowerShell` `Remove-Item` with effective `-Recurse`, or a native `rm`, targets home, a drive root or an existing `.git` directory by one of the [rmroot](#rmroot) forms, `stack-guard` shall deny it with the `stack-guard (rmroot): ` reason. | `extensions/guard.TestRmRootPowerShell`, `extensions/guard.TestPowerShellNoNewAllow` |
-| PS-6 | If the input is undecodable, the top level fails to lex, or a nested script fails, then both hooks shall apply the [Failure boundaries](#failure-boundaries), through hook stdout. | `internal/guard.TestPowerShellFailOpen`, `extensions/guard.TestPowerShellFailOpen` |
+| PS-5 | When a `PowerShell` `Remove-Item` with effective `-Recurse` (a bare switch or a literal `$true`), or a native `rm`, targets home, an existing `.git` directory, on Windows a drive root or on other hosts `/`, by one of the [rmroot](#rmroot) forms, `stack-guard` shall deny it with the `stack-guard (rmroot): ` reason; a `-Recurse` or `-WhatIf` value other than a literal `$true` or `$false` shall leave the call unjudged. | `extensions/guard.TestRmRootPowerShell`, `extensions/guard.TestPowerShellNoNewAllow`, `extensions/guard.TestRmRootPowerShellExistingDrive`, `extensions/guard.TestRmRootPowerShellHostDrive`, `extensions/guard.TestRmRootPowerShellGitSymlink` (no case asserts a non-literal switch value) |
+| PS-6 | If the input is undecodable, the top level fails to lex, or a nested script fails, then both hooks shall apply the [Failure boundaries](#failure-boundaries), through hook stdout. | `internal/guard.TestPowerShellFailOpen`, `extensions/guard.TestPowerShellFailOpen` (no case asserts that gh-publish judges nothing after a top-level lexing failure) |
 | PS-7 | The core hook shall deny no `PowerShell` input that only a `stack-guard` rule covers. | `extensions/guard.TestGolden` (the core binary answers none of the `stack-guard` goldens) |
 | PS-8 | When a `PowerShell` command matches no rule, both hooks shall print nothing: `Get-Content README.md`, `Remove-Item -Recurse .\build`, `gh pr view 5`, `echo "gh pr merge"`, `git status; git diff --stat`, each next to its deny pair. | `internal/guard.TestGolden`, `extensions/guard.TestGolden` |
 | PS-9 | `PowerShell` path resolution shall follow [Path resolution](#path-resolution): no Git Bash forms, `\x` and `/x` on the working directory's drive on Windows, `C:x` unknown, `~` forms per host and unknown without a home, and Windows comparison only with the Windows rule. | `internal/paths.TestResolvePowerShell` |
-| PS-10 | Where a PowerShell engine is installed, the recognizer shall return, for each case, exactly the calls the engine's own parser finds at the recognized positions and in the nested scripts, with the engine's static argv (and command kind outside nested scripts), and the native argv a program receives. | `internal/powershell.TestOracle` (only with `STACK_PS_ORACLE=1`, the non-required `powershell-oracle` CI job), `internal/powershell.TestMergeDeclared`, `internal/powershell.TestVerdictNestedUndecided`; `manual` on a Windows machine ([Checking on a Windows machine](#checking-on-a-windows-machine)) |
-| PS-11 | When observe scans `PowerShell` tool calls, it shall replay each through both hooks like a `Bash` call; a `PowerShell` call with no `command` shall not be replayable and shall reach neither hook. | `extensions/observe.TestReplayRealHookPowerShell`, `extensions/observe.TestReplayPowerShellPayloads` |
+| PS-10 | Where a PowerShell engine is installed, the recognizer shall return, for each case, exactly the calls the engine's own parser finds at the recognized positions and in the nested scripts, with the engine's static argv (and command kind outside nested scripts), and the native argv a program receives, except the compared-by-name differences of [Decisions](#decisions): words starting with an unquoted `~` and the ambiguous region are not compared. | `internal/powershell.TestOracle` (only with `STACK_PS_ORACLE=1`, the non-required `powershell-oracle` CI job), `internal/powershell.TestMergeDeclared` and `internal/powershell.TestVerdictNestedUndecided` (the declaration update and an undecidable nested position; neither asserts argv equality); `manual` on a Windows machine ([Checking on a Windows machine](#checking-on-a-windows-machine)) |
+| PS-11 | When observe replays a `PowerShell` tool call it selected for replay, it shall replay it through both hooks like a `Bash` call; a `PowerShell` call with no `command` shall not be replayable and shall reach neither hook. | `extensions/observe.TestReplayRealHookPowerShell`, `extensions/observe.TestReplayPowerShellPayloads` |
