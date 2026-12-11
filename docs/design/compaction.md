@@ -33,7 +33,12 @@ every one.
   and `kit open` takes its unrecorded path ([`kits.md`](kits.md#opening-and-closing-a-kit)).
 - `--resume` and `--continue` keep the session id, and with it the session kit list. `--fork-session`
   (`source: "fork"`) starts a new id with no kits.
-- Nothing is printed on any source other than `compact`.
+- Nothing is printed on stdout on any source other than `compact`.
+
+Both hooks follow the hook failure policy of [`cli-config.md`](cli-config.md#failure-policy). They load the
+configuration before they look at `source` or `session_id`, so with `STACK_DEBUG=1` a broken `config.toml` prints
+`stack hook: <error>; using defaults` on stderr on every source. An export that fails (a `CLAUDE_ENV_FILE` that cannot
+be opened or written) does not stop the compact restore; its error reaches stderr only with `STACK_DEBUG=1`.
 
 ## Compact restore
 
@@ -54,7 +59,9 @@ On `compact` the first hook builds the restore from:
 - **Boards:** each restored kit's board, as [Boards](#boards) states.
 - **`entry` results:** last, as [Entry at compaction](#entry-at-compaction) states.
 
-A broken transcript loses only the brief; an unreadable kit file loses only its part.
+An unreadable kit file loses only its part. A broken transcript loses the brief, and with it the marker signal of
+[worker detection](#worker-detection): a worker detected only by its marker then gets neither rules nor brief, while one
+detected by `cwd` or `agent_type` keeps its rules.
 
 ### Worker detection
 
@@ -88,10 +95,13 @@ Boards run in list order after the handover is budgeted and before the `entry` r
 
 - a kit with no board yields nothing; a board that cannot be resolved or run on this OS yields its marker
   ([`kits.md`](kits.md#kit-context));
-- a runnable board whose block cannot fit the remaining budget is not launched and leaves
-  `[board omitted: context limit: <path>]`;
-- one deadline of 40 s covers all boards; once it passes, a runnable board that clears the space check is not
-  launched and leaves `[board skipped: deadline]`; a running board is killed at the deadline;
+- a runnable board is launched only when the remaining budget holds its tags, one body character and a cut marker
+  sized for the 1 MiB output cap; otherwise it is not launched and leaves `[board omitted: context limit: <path>]`,
+  even when its actual output would have fit;
+- one deadline of 40 s covers all boards, starting when the board phase begins (after the kits, brief and handover
+  are placed); once it passes, a runnable board that clears the space check is not launched and leaves
+  `[board skipped: deadline]`; a running board is killed at the deadline. The board lookups and, after a kill, up to
+  2 s of pipe reaping are outside it;
 - a board's leading repeat of the state of any restored kit is dropped.
 
 Each marker appears only when it fits.
@@ -179,11 +189,16 @@ When at least one kit was restored, the first hook runs `[stages].entry` once, a
 - **Restore first:** the rules, brief, kits, boards and handover are placed before the stage starts and are never
   changed by it. Whatever the extensions do (hang, crash, flood stdout, leave a pipe open), the hook's text holds the
   restore, plus what `entry` added.
+- **Delivery:** the hook writes its one JSON line only after the stage has ended, so a slow extension delays the
+  whole restore until the runner's deadline and its pipe reaping, at most about the cut-off. The extension lookup has
+  no deadline: a stalled lookup can hold the output past Claude Code's timeout ([Wiring
+  assumptions](#wiring-assumptions)). `kit open` differs: it writes the kit context before any extension starts
+  ([`kits.md`](kits.md#kit-open-output)).
 - **Placement:** each result `kit open` would show becomes one piece after the boards, in stage order, capped at 4,500
   characters and cut with `[...cut N chars]` on a code-point boundary, or replaced by
-  `[entry context omitted: context limit: <name>]` when the cut piece does not fit. When not even that marker fits,
-  the result leaves no text and the hook writes `stack: entry context of <name> dropped: context limit` to stderr;
-  this happens only when the restore already filled the budget.
+  `[entry context omitted: context limit: <name>]` when the cut piece does not fit. When not even that marker fits
+  (the restore or an earlier result left less room than the marker), the result leaves no text and the hook writes
+  one line per such result to stderr: `stack: entry context of <name> dropped: context limit`.
 
 ## Entry points compared
 
@@ -244,8 +259,8 @@ Clearing is an empty file or deleting it.
 ### Active-reference output
 
 1. **Inputs.** The SessionStart payload; the configuration as for the first hook (a broken file falls back to the
-   defaults). Only `compact` with a valid `session_id` and a known home does anything; every other source prints
-   nothing. It never writes `CLAUDE_ENV_FILE`.
+   defaults, with the diagnostic above). Only `compact` with a valid `session_id` and a known home does anything;
+   every other source prints nothing on stdout. It never writes `CLAUDE_ENV_FILE`.
 2. **Kits.** It reads the session kit list under the lock with a 1 s timeout, on its own: a `kit close` between the
    two hooks' reads can make their lists differ. It takes the restorable kits in list order. A kit dir that vanished
    after the list read is skipped silently; any other failure to open it renders `[unreadable: <kit dir>]`. A kit
@@ -276,8 +291,8 @@ Clearing is an empty file or deleting it.
 | Case | stdout | stderr (only with `STACK_DEBUG=1`) |
 |---|---|---|
 | undecodable payload, panic | nothing | the error |
-| broken `config.toml` | as with the defaults | the config error |
-| not `compact`, invalid id, no home, no kit, every declaration absent or blank | nothing | nothing |
+| broken `config.toml` | as with the defaults, on any source | the config error, on any source |
+| not `compact`, invalid id, no home, no kit, every declaration absent or blank | nothing | nothing besides the config error of a broken file |
 | kit root unresolvable | nothing | the kit root error |
 | list lock not taken within 1 s | `[active references omitted: .kits locked]` | nothing |
 | list unreadable | `[active references omitted: .kits unreadable]` | the read error |
@@ -313,7 +328,8 @@ The owner's Claude Code settings (`shuymn/dotfiles`) wire both commands; the lim
 - **Settled: reserved markers.** The brief and kit-state markers are reserved before any text, so a large worker body
   or brief cannot make a kit disappear without a trace.
 - **Settled: the restore comes before `entry`.** Entry contexts reserve nothing and take only the room the restore
-  left, so an extension can never displace or delay the restored state.
+  left, so an extension can never displace or change the restored state. It can delay its delivery, bounded by the
+  runner's deadline and the cut-off ([Entry at compaction](#entry-at-compaction)).
 - **Settled: active references have their own hook and budget.** Rejected channels:
   - the first hook's budget: active references would come after state, items and handover and be cut on large kits,
     or cut `state.md` if placed first;
@@ -337,10 +353,10 @@ The owner's Claude Code settings (`shuymn/dotfiles`) wire both commands; the lim
 | ID | Claim (EARS) | Tests |
 |---|---|---|
 | CMP-1 | When any SessionStart event with a valid id fires and `CLAUDE_ENV_FILE` is provided, the first hook shall append the export line unless the file's last line naming `STACK_SESSION_ID` is already it; it shall print nothing except on `compact`. | `internal/session.TestExport`, `internal/cli.TestSessionStart` |
-| CMP-2 | When the source is `compact`, the first hook shall restore the kits recorded under that session id whose dirs exist; a lock not taken within 1 s shall leave `[kits omitted: .kits locked]` and still restore the worker part. | `internal/session.TestCompact` |
-| CMP-3 | When a worker session compacts, the first hook shall restore its rules and original brief within 9,500 UTF-16 units in the priority of [Budget](#budget), each whole when it fits and otherwise cut with a marker. | `internal/session.TestWorker`, `internal/session.TestMultiKitReservation`, `internal/session.TestReservedMarkers`, `internal/session.TestBudgetUTF16` |
-| CMP-4 | The compact restore shall emit the tags and markers of [Output](#output) within 9,500 UTF-16 units, omit only the part that cannot be read, and other sources shall print nothing. | `internal/session.TestWorker`, `internal/session.TestCompact`, `internal/session.TestReservedMarkers`, `internal/session.TestMultiKitReservation`, `internal/session.TestBudgetUTF16`, `internal/session.TestBoards`, `internal/session.TestEntryOmittedMarker`, `internal/session.TestExport`, `internal/session.TestRestoreMarkers`, `internal/session.TestCompactEntryMarkers` |
-| CMP-5 | When the compact restore restored at least one kit, `[stages].entry` is not empty and the runner's deadline is at least 1 s away, the first hook shall check the whole name list once and, only when every name is valid, look up the names and run the runnable ones in one `entry` stage with the restored kits and the payload's session id, place each result after the boards within the budget without changing the restore, and start no further extension once the deadline has passed; with an empty `[stages].entry` it shall run no extension. | `internal/session.TestCompactEntry`, `internal/session.TestCompactEntryDeadline`, `internal/session.TestCompactEntryBudget`, `internal/session.TestCompactEntryMarkers` |
+| CMP-2 | When the source is `compact`, the first hook shall restore the kits recorded under that session id whose dirs exist; a lock not taken within 1 s shall leave `[kits omitted: .kits locked]` and still restore the worker part. | `internal/session.TestCompact` (the lock is held throughout; the 1 s wait is verified in code, not measured) |
+| CMP-3 | When a worker session compacts, the first hook shall restore its rules and original brief within 9,500 UTF-16 units in the priority of [Budget](#budget), each whole when it fits, else cut with `[...cut N chars]`, else its omitted marker when that fits, else nothing. | `internal/session.TestWorker`, `internal/session.TestMultiKitReservation`, `internal/session.TestReservedMarkers`, `internal/session.TestBudgetUTF16` |
+| CMP-4 | The compact restore shall emit the tags and markers of [Output](#output) within 9,500 UTF-16 units, each piece whole, cut, replaced by its omitted marker or absent as [Budget](#budget) states; an unreadable kit file or a broken transcript shall lose only its own part (a worker detected by `cwd` or `agent_type`); other sources shall print nothing. | `internal/session.TestWorker`, `internal/session.TestCompact`, `internal/session.TestReservedMarkers`, `internal/session.TestMultiKitReservation`, `internal/session.TestBudgetUTF16`, `internal/session.TestBoards`, `internal/session.TestEntryOmittedMarker`, `internal/session.TestExport`, `internal/session.TestRestoreMarkers`, `internal/session.TestCompactEntryMarkers` |
+| CMP-5 | When the compact restore restored at least one kit, `[stages].entry` is not empty and the runner's deadline is at least 1 s away, the first hook shall check the whole name list once and, only when every name is valid, look up the names and run the runnable ones in one `entry` stage with the restored kits and the payload's session id, place each result after the boards within the budget without changing the restore, and start no further extension once the deadline has passed; with an empty `[stages].entry` it shall run no extension. | `internal/session.TestCompactEntry`, `internal/session.TestCompactEntryDeadline`, `internal/session.TestCompactEntryBudget`, `internal/session.TestCompactEntryMarkers` (an invalid name starts nothing; that the lookup does not run first is verified in code) |
 | CMP-6 | The first hook shall not write any attention-item diagnostic, to its output or to stderr, also with `STACK_DEBUG=1`. | `internal/cli.TestSessionStartItems` |
 | CMP-7 | When a restored kit's declaration lists readable files, the second hook shall emit one `active-reference` block per distinct resolved path that fits, in kit then declaration order, each naming its kit before its path and holding the rendered file, for any declared file name. | `internal/session.TestReferencesCompact` |
 | CMP-8 | The declaration parser shall drop one leading U+FEFF, trim each line, skip blank lines, mark an invalid-UTF-8 line without reading it, expand `~` forms under home, and mark `not absolute` for relative lines, `~user`, `~` forms with an unknown home and results that are not absolute. | `internal/kit.TestReferenceLines` |
@@ -350,7 +366,7 @@ The owner's Claude Code settings (`shuymn/dotfiles`) wire both commands; the lim
 | CMP-12 | If `active-references.txt` is a directory, a dangling symlink, a symlink leaving the kit, or over 1 MiB when read, then the second hook shall emit `[unreadable: <path>]` when it fits; if it is absent or blank, nothing for that kit. | `internal/session.TestReferencesDeclarationFile` |
 | CMP-13 | When the declared files exceed the budget, the second hook shall place them in kit then declaration order, each whole, else cut with `[...cut N chars]`, else its reserved omitted marker, else nothing, with the total at most 9,500 UTF-16 units. | `internal/session.TestReferencesBudget` |
 | CMP-14 | When the source is not `compact`, or the list and the kits were read and no restored kit has a non-empty declaration, the second hook shall print nothing; it shall never write `CLAUDE_ENV_FILE`. | `internal/session.TestReferencesQuiet` |
-| CMP-15 | If the list lock is not taken within 1 s, the second hook shall print `[active references omitted: .kits locked]`; if the list cannot be read, `[active references omitted: .kits unreadable]`; in both cases it shall exit 0. | `internal/cli.TestSessionStartReferencesKits` |
+| CMP-15 | If the list lock is not taken within 1 s, the second hook shall print `[active references omitted: .kits locked]`; if the list cannot be read, `[active references omitted: .kits unreadable]`; in both cases it shall exit 0. | `internal/cli.TestSessionStartReferencesKits` (the lock is held throughout; the 1 s wait is verified in code, not measured) |
 | CMP-16 | A kit whose dir vanished after the list read shall be skipped silently; another open failure shall show `[unreadable: <kit dir>]`. | `internal/session.TestReferencesVanishedKit` |
 | CMP-17 | `stack hook claude session-start-references` shall print the compact output through the CLI, use the configured kit root, fall back to the defaults on a broken `config.toml`, and exit 0 with no stdout on an undecodable payload. | `internal/cli.TestSessionStartReferences`, `internal/cli.TestSessionStartReferencesKitRoot` |
-| CMP-18 | Adding or removing a declaration shall change neither the `kit open` output nor the compact restore (same build, compared before and after). | `internal/session.TestCompactIgnoresDeclaration`, `internal/cli.TestKitOpenIgnoresDeclaration` |
+| CMP-18 | Core shall not read the declaration at `kit open` or in the compact restore: with no board and no `entry` extension whose output depends on it, adding or removing a declaration shall change neither the `kit open` output nor the compact restore (same build, compared before and after). | `internal/session.TestCompactIgnoresDeclaration`, `internal/cli.TestKitOpenIgnoresDeclaration` |

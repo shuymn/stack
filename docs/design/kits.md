@@ -58,8 +58,8 @@ no context; the caller reruns the whole command. No command retries by itself.
 
 `stack` serialises its reads and writes of a session's kit list through an exclusive OS lock on `<id>.lock`, per
 lower-cased session id. The OS releases the lock when its holder exits, so nothing reclaims a stale lock, and the
-lock file stays. A write replaces the list by renaming a fresh, closed temp file in the sessions dir over it; an
-emptied list is deleted. `stack`'s own readers hold the lock and close the file before unlocking.
+lock file stays. A write replaces the whole list at once; an emptied list is deleted. No command deletes the list or
+the lock file of a session that has ended: the files are tiny, and a list of an abandoned session persists.
 
 Programs that cannot run `stack` (a Claude Code hook, an agent limited to file tools) may read the list directly.
 The format below is stable; changing it is a breaking change.
@@ -103,11 +103,12 @@ the handover body keeps any CR inside it. The items body is built from the rules
 | `state.md` | `<orchestration-state path=".../state.md">` | `[new kit: <kit dir>; write state.md here]` | `[unreadable: <path>]` |
 | `attention/items.json` | `<orchestrator-attention-items path=".../attention/items.json">`, one `- ` line per rendered rule | nothing | `[unreadable: <path>]` |
 | handover file of the first active `[handover]` entry ([`cli-config.md`](cli-config.md#configtoml)) | `<orchestration-handover path="<file>">` | nothing (no active entry) | `[unreadable: <path>]` |
-| `bin/board`, run with the kit dir as working directory | `<orchestration-board path="<executable>">` (below) | nothing | `[unreadable: <path>]`, `[board not runnable on this OS: <path>]`, or `[board skipped: deadline]` once the deadline has passed |
+| `bin/board` (on Windows `bin/board.exe`), found by the executable lookup of [`cli-config.md`](cli-config.md#executables) and run with the kit dir as working directory | `<orchestration-board path="<executable>">` (below) | nothing | `[unreadable: <path>]`, `[board not runnable on this OS: <path>]`, or `[board skipped: deadline]` once the deadline has passed |
 
 - Both state files use the tag `orchestration-state`; a reader tells them apart by `path`.
-- Kit files are read through the kit dir only: a symlink leaving the kit, or a dangling one, is unreadable, not
-  absent. A kit dir that cannot be opened renders `[unreadable: <kit dir>]` in place of its state and items parts;
+- `NORTH.md`, `state.md` and `attention/items.json` are read through the kit dir only: a symlink leaving the kit,
+  or a dangling one, is unreadable, not absent. The board is found by the executable lookup instead, which follows a
+  symlink inside or outside the kit and treats a dangling one as not runnable. A kit dir that cannot be opened renders `[unreadable: <kit dir>]` in place of its state and items parts;
   the handover, board and `entry` parts still run as they apply. One unreadable part never stops the others.
 - **`NORTH.md` only:** a kit with `NORTH.md` and no `state.md` renders the `NORTH.md` block, then the `[new kit: …]`
   marker, so it has an `orchestration-state` block and still asks for `state.md`.
@@ -115,7 +116,10 @@ the handover body keeps any CR inside it. The items body is built from the rules
   `[board output truncated]` (stdout past 1 MiB), `[board output incomplete: its pipes outlived it]`, and
   `[board exit N: <last stderr line or "no output">]` when it exits non-zero or leaves no output after that removal
   (also with exit 0). A board that fails to start or times out holds `[board failed: <error>]` or
-  `[board timed out]` instead. One deadline of 40 s covers the board run.
+  `[board timed out]` instead.
+- **Board deadline:** at `kit open` one deadline of 40 s starts before the kit's files are read and covers the board
+  run. The board lookup and, after a kill, up to 2 s of pipe reaping are outside it. The compact restore has its own
+  board rules ([`compaction.md`](compaction.md#boards)).
 
 ### Attention items
 
@@ -167,6 +171,11 @@ then each `entry` result as it completes ([`extensions.md`](extensions.md#aggreg
 - a result without context: that marker alone; a passing result without context shows nothing;
 - when the entry request cannot be built: the line `[entry extensions skipped: <reason>]` instead of the results.
 
+The kit context is written before any extension starts, so a slow extension never holds the kit back. The extension
+lookup and the request (Git discovery and a fresh read of the session kit list) are prepared before the stage's
+10 s deadline starts; when that read cannot take the lock within 1 s, the extensions get `kits: []` with a stderr line
+and `kit open` still exits 0 ([`extensions.md`](extensions.md#request)).
+
 The output has no total budget: the board's stdout keeps the 1 MiB cap of
 [`cli-config.md`](cli-config.md#executables) and each extension response the protocol's 1 MiB cap
 ([`extensions.md`](extensions.md#limits-and-failures)). `kit open` is the full read of a kit, also after a compaction
@@ -184,7 +193,7 @@ points here for the format.
 | Kit dir, `NORTH.md`, `state.md` | the orchestrator (content); `kit open` creates the dir | steward reads them by instruction | [Kit](#kit), [Kit context](#kit-context); content and headings: hiden |
 | `attention/items.json` | the orchestrator | hiden's retrospective reads the rendered block | [Attention items](#attention-items) |
 | `bin/board` | the orchestrator, optional | none | [Kit context](#kit-context), [`compaction.md`](compaction.md#boards) |
-| Printed and restored text (`kit open` stdout, the compact restore, the active-reference output) | `stack` | the hiden skill checks `<orchestration-state>` after `kit open` in a handover session and `<orchestrator-attention-items path=…>` in a retrospective | [Kit context](#kit-context), [`compaction.md`](compaction.md) |
+| Kit context (`kit open` stdout), compact restore, active-reference output | `stack` | the hiden skill checks `<orchestration-state>` after `kit open` in a handover session and `<orchestrator-attention-items path=…>` in a retrospective | [Kit context](#kit-context), [`compaction.md`](compaction.md) |
 | `active-references.txt` | the orchestrator | none | [`compaction.md`](compaction.md#active-references) |
 | `sessions/<id>.kits` | `stack kit open`, `stack kit close` | the ask-owner hook (presence only) and steward, both in `shuymn/dotfiles`; steward's caller lookup is best effort, and its instructions say how it reports the session it inspected or an unresolved caller | [Session kit list](#session-kit-list) |
 | The audit-due line | `stack-audit-due`, printed by `pr merge` | the orchestrator by instruction | [`core-stages.md` §4.7](core-stages.md#47-stack-audit-due-merged-extension) "The due line" |
@@ -219,9 +228,9 @@ points here for the format.
 
 | ID | Claim (EARS) | Tests |
 |---|---|---|
-| KIT-1 | When `stack kit open` runs with a valid `STACK_SESSION_ID`, it shall record the slug once in that session's kit list, in the order slugs were added, and `stack kit close` shall remove it and delete an emptied list; updates for one session id, in either letter case, shall be serialised across processes, a lock held past the timeout shall change nothing, and a reader shall skip blank, invalid and repeated lines and read CRLF as LF. | `internal/kit.TestStore`, `internal/kit.TestStoreProcesses`, `internal/kit.TestStoreReadsCRLFAndSkipsInvalidLines`, `internal/kit.TestStoreTempFileIsUnique`, `internal/kit.TestStoreRejectsInvalidInput`, `internal/cli.TestKitOpenClose` |
+| KIT-1 | When `stack kit open` runs with a valid `STACK_SESSION_ID`, it shall record the slug once in that session's kit list, in the order slugs were added, and `stack kit close` shall remove it and delete an emptied list; one session id in either letter case shall name one list, updates shall be serialised across processes, and a reader shall skip blank, invalid and repeated lines and read CRLF as LF. If the lock is held past the timeout, then `kit open` and `kit close` shall exit 1 with the lock message, change nothing and print no context. If the slug or a set session id is invalid, then both shall exit 2 and write nothing. While `STACK_SESSION_ID` is unset, `kit open` shall print the context, warn on stderr, record nothing and exit 0, and `kit close` shall exit 2. | `internal/kit.TestStore` (mixed-case ids, serially), `internal/kit.TestStoreProcesses` (concurrency with same-case ids), `internal/kit.TestStoreReadsCRLFAndSkipsInvalidLines`, `internal/kit.TestStoreTempFileIsUnique`, `internal/kit.TestStoreRejectsInvalidInput`, `internal/cli.TestKitOpenClose`, `internal/cli.TestKitLocked`, `internal/cli.TestKitInvalidInput`, `internal/cli.TestKitOpenWithoutSessionID` |
 | KIT-2 | The renderer shall select the handover of the first active `[handover]` entry in file order (`HERDR_ENV` active only when `1`, a relative path under the config file's directory) and render unreadable parts as markers. | `internal/kit.TestRender` |
-| KIT-3 | The kit context shall render a state file of any size verbatim, with no size note. | `internal/kit.TestRender`, `internal/cli.TestKitOpenClose` |
+| KIT-3 | The kit context shall render a state file of any size without size-based truncation or a size note, after the normalization of [Kit context](#kit-context). | `internal/kit.TestRender`, `internal/cli.TestKitOpenClose` |
 | KIT-4 | The renderer shall render the items whose `role` is exactly `orchestrator` or `all` and whose `rule` is a string, in file order, and render no items block for a malformed file. | `internal/kit.TestRenderStateAndItems`, `internal/kit.TestRenderNewKit`, `internal/kit.TestItemsDiagnostics` |
 | KIT-5 | When a kit has `NORTH.md` and no `state.md`, the renderer shall render the `NORTH.md` block, then `[new kit: …]`. | `internal/kit.TestRenderNorthOnly` |
 | KIT-6 | When `stack kit open` renders a kit whose `attention/items.json` is readable but is a malformed file, it shall write exactly one line `stack: <path>: attention items ignored: <reason>` to stderr. | `internal/cli.TestKitOpenItemsWarning` |

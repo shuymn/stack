@@ -111,9 +111,19 @@ Caller differences:
   `kits`, the list the restore already read.
 - The outbound run of `pr merge` sends `range` `""` (it checks only the message), `title` and `body` from
   `--subject` and `--body`, and `branch` `""`.
-- `kits` is read under the session's kit-list lock with a 1 s timeout. When that timeout ends the wait, the list
-  is `[]` and stderr says `stack: <id>.kits locked; kits not sent`; when the list cannot be read, or the caller's
-  own deadline ends the wait first, it is `[]` and stderr says `stack: <error>; kits not sent`.
+- The compact restore never reads the list again: it sends the list it already read, and with no restored kit it
+  runs no `entry` stage ([`compaction.md`](compaction.md#entry-at-compaction)).
+- The callers that build a fresh request read `kits` under the session's kit-list lock with a 1 s timeout:
+  `stack run entry` and `stack run merged` while preparing the request; `kit open` after it has recorded the slug
+  and printed the kit context, only when a runnable `entry` extension exists; `pr merge`'s `merged` stage only when
+  a runnable extension exists. When that timeout ends the wait, the list is `[]` and stderr says
+  `stack: <id>.kits locked; kits not sent`; when the list cannot be read, or the caller's own deadline ends the
+  wait first, it is `[]` and stderr says `stack: <error>; kits not sent`. The stage still runs. At `kit open` this
+  is separate from its own 5 s lock wait, which refuses with exit 1 before anything is printed
+  ([`kits.md`](kits.md#opening-and-closing-a-kit)); a process taking the lock between the two leaves the
+  extensions `kits: []` while `kit open` exits 0.
+- `kit open` and `stack run` look the extensions up and build the request before the stage's deadline starts. The
+  compact restore fixes its deadline first, so its lookup uses up its window.
 - For the `merged` stage of `pr merge` the wait ends at the earlier of the lock's 1 s and the stage's runner
   deadline. When the runner deadline has already passed before the read, the list is not read and no extension
   starts: each runnable one is a `warn` result `not started: stage deadline of 10s exceeded`. The deadline bounds
