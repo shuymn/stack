@@ -238,7 +238,7 @@ not this JSON object as an unknown `gh_model`.
 `stack check public` and `stack budget status` are unknown commands (exit 2). The public check is
 `stack-public check` ([`public-check.md`](public-check.md)). There is no
 kit-size command: nothing would call it, and a byte count is not what diverts attention
-([`core-stages.md` §5.3](core-stages.md#53-budget-status-and-the-byte-threshold)).
+([`architecture.md`](../architecture.md#intentionally-not-in-core)).
 
 ## Decisions
 

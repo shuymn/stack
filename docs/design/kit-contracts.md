@@ -5,8 +5,7 @@ The ownership rule and the artifact index moved to
 
 ## 1. Where the contracts live
 
-Each contract is stated once, in the section that designed its code, beside its EARS claims and tests;
-[kits.md](kits.md#artifacts-and-owners) lists them.
+Moved to [kits.md#artifacts-and-owners](kits.md#artifacts-and-owners).
 
 ## 2. Where each contract is stated
 
@@ -54,8 +53,8 @@ The limits on ignored items and lockless reads moved to
 | A2 | Moved to [kits.md](kits.md#contract-checks) KIT-5 (`kit open`) and [compaction.md](compaction.md#contract-checks) CMP-4 (compaction). | | | |
 | A3 | Moved to [kits.md](kits.md#contract-checks) KIT-1. | | | |
 | A4 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-6. | | | |
-| A5 | `stack` docs carry no steward report format or dispatch rule. | #69 item 5 | the docs only point to `shuymn/dotfiles` for them | review the changed docs for a report length, a report or evidence format, or when and how steward is started |
-| A6 | Each related artifact points to the contract maintained by its code owner, with when to revisit that decision and which changes need the owner's decision. | #69 open questions | §5 | follow the links in §5 and read each subsection's revisit and owner-decision sentence |
+| A5 | Moved to [architecture.md](../architecture.md#contract-checks) ARC-3. | | | |
+| A6 | Dropped: the layout satisfies it (each artifact points to its owner in [kits.md](kits.md#artifacts-and-owners)). | | | |
 
 ### 7.2 Plan layer
 
@@ -67,4 +66,4 @@ The limits on ignored items and lockless reads moved to
 | L4 | Moved to [kits.md](kits.md#contract-checks) KIT-1. | | |
 | L5 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-5 (the due-line context) and [merge.md](merge.md#contract-checks) MRG-6 (its placement after `MERGED`). | | |
 | L6 | Moved to [extensions.md](extensions.md#contract-checks) EXT-3. | | |
-| L7 | Each contract shall be stated once, and the docs shall add no local path (the `public-text` rule of this public repository). | [kits.md](kits.md#artifacts-and-owners); AGENTS.md | [kits.md](kits.md#artifacts-and-owners) read against the sections it names; `stack-public check <base>..<head>` on the review range passes (POSIX and Windows home paths, private terms) |
+| L7 | Moved to [architecture.md](../architecture.md#contract-checks) ARC-3. | | |

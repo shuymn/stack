@@ -123,7 +123,7 @@ func TestUnknownCommand(t *testing.T) {
 	}
 }
 
-// TestCommands is C20: the core names no content check and does not link one in, and the
+// TestCommands is ARC-1 (docs/architecture.md): the core names no content check and does not link one in, and the
 // extensions other than stack-guard reach core only through the protocol and the CLI.
 func TestCommands(t *testing.T) {
 	r := run(t, nil, "help")

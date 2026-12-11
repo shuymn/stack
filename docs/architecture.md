@@ -1,80 +1,192 @@
-# `shuymn/stack` Architecture (v11)
+# Architecture
 
-## 1. Core Thesis
+`stack` is a single-user foundation for orchestrating AI coding agents (Claude Code and the sessions it hands over
+to). A small Go core defines the session lifecycle and an extension protocol; everything optional is an extension
+binary that talks to the core only through that protocol and the documented CLI. This page is the entry point: the
+core boundary, the safety policy, the ownership split with `shuymn/dotfiles`, the layout and the design docs.
 
-Single-user personal orchestration foundation built following `extensible-by-design`:
-- **The core is the lifecycle and the extension contract.** It defines every stage (§4) and the protocol extensions use (§3), and holds only built-in behaviour that is required for every session with no extension installed, wrong or unsafe if left to extensions, and stable: session identity, kits and their restore at compaction, the extension protocol, and the guarantee that each stage fires (the checked `stack pr merge` and the raw `gh pr merge` deny, without which `merged` could be bypassed). Restore means the contract (which parts compaction restores, in which order, each hook output within its own budget, and which marker stands for an omitted part): the first restores the kits, worker and handover, the second the active references the kits declare; what a kit, worker or handover contains is config and kit files. An omitted part leaves its marker only when the marker fits; when neither fits, nothing shows it (`internal/session/budget.go:106-109,128-138`): Claude Code's 10,000-char output limit is a hard cap, the brief and kit-state markers are reserved before any text so this happens only when that marker no longer fits the room left, and a kit missing after compaction is re-read with `stack kit open <slug>` ([`compaction.md`](design/compaction.md#budget) Budget and [Entry points compared](design/compaction.md#entry-points-compared)). A locked or unreadable `.kits` restores no kit and leaves its `[kits omitted: …]` marker beside any worker part, and a kit root that cannot be resolved restores no kit and leaves no marker (`internal/session/session.go:398-408`; when that happens: [`compaction.md`](design/compaction.md#compact-restore)). Everything else is an extension or external, listed in §4 "Intentionally not in core". Design: `docs/design/core-stages.md`.
-- **Safety extensions guard hard boundaries only (near-zero false positives, irreversible hazards):** secrets reads, local paths and private terms in public text, a direct recursive `rm` whose literal operand is `/`, the home directory, a drive root or a `.git` directory itself, and the owner's Pencil Generate deny. Nothing broader. This is the policy of `stack-guard` and `stack-public`, not a core pillar.
-- **Drop over-defensive machinery & wolf-crying alerts:** No owner-only merge list (`.claude/kaizen-managed`), no `readonly_` (0444) live locks, no self-defending budget ratchets, no custom live swapper (`apply.py`), no `--restricted` sandbox / `commit-tree -S` / recovery state machine in `improve`, no `deny-rm.sh` or broad `git` / `deploy` denies.
-- **Cross-platform (macOS, Linux, Windows):** `cmd/stack` and `internal/` are pure portable Go verified on `ubuntu-latest`, `macos-latest`, and `windows-latest` in CI. The public-text check (`stack-public`) handles both POSIX (`/Users/...`, `/home/...`) and Windows (`C:\Users\...`) local paths. Scheduled `cycle` runs via `launchd` on macOS only, while `stack run cycle` itself works cross-platform.
-- **Boundary with `shuymn/dotfiles`:** `skills/` (Instruction Plane: `SKILL.md`, `references/`, `agents/`) stay in `shuymn/dotfiles` and deploy via `make apply` (chezmoi). `shuymn/stack` owns the Go CLI (`stack`), optional `extensions/`, and `--replay` `fixtures/`. The side whose code reads or writes an artifact owns its format: what `stack` reads or writes and the owner's setup also uses (kit files, `sessions/<id>.kits`, the restored text, the audit-due line) is specified here, and `shuymn/dotfiles` says only when and why to use it. See the kit and session contract index in [`kits.md`](design/kits.md#artifacts-and-owners).
+## Core boundary
 
-## 2. Repository Layout
+A built-in behaviour stays in the core only when all three hold:
 
-```text
-shuymn/stack/
-├── cmd/stack/          # Go CLI entrypoint (`stack`)
-├── internal/           # Minimal core packages (zero dependency on extensions/)
-├── extensions/         # Optional extensions (observe, improve + writing.md, audit-due, public, guard, jev)
-├── fixtures/           # Positive/negative fixtures for `--replay`
-├── docs/               # Architecture spec
-└── scripts/test        # Local & CI completion check
-```
+- **R** — it is required for every session with no extension installed;
+- **U** — it is wrong or unsafe if left to extensions;
+- **S** — its contract is stable.
 
-## 3. Core CLI Contract (`stack`)
+Everything else is an extension, configuration, or external. The core holds:
 
-Moved to [cli-config.md#commands](design/cli-config.md#commands) and [extensions.md](design/extensions.md).
+- the session identity export (`STACK_SESSION_ID`) on every SessionStart, which every stage that needs the session
+  keys on ([`compaction.md`](design/compaction.md#session-identity-export));
+- kits: `stack kit open`/`close` and the session kit list, the one record of what compaction restores
+  ([`kits.md`](design/kits.md));
+- the compact restore contract: which parts compaction restores, in which order, within each hook output's budget,
+  and which marker stands for an omitted part ([`compaction.md`](design/compaction.md)). What a kit, worker or
+  handover contains is configuration and kit files; the `-worktrees/agent-*` worker signal is the one detection rule
+  that is not configurable ([`compaction.md`](design/compaction.md#worker-detection));
+- the stages and the extension protocol: discovery, request and response, deadlines, aggregation and `stack run`
+  ([`extensions.md`](design/extensions.md));
+- the guarantee that each stage fires: `entry` after `kit open` and at the compact restore, the checked
+  `stack pr merge` that runs `merged` ([`merge.md`](design/merge.md)), and the raw `gh pr merge` deny, without which
+  `merged` could be bypassed ([`guard.md`](design/guard.md#two-hooks));
+- repository discovery from the working directory, ignoring a git hook's repository variables
+  ([`cli-config.md`](design/cli-config.md#repository-discovery)).
 
-The `stack-guard` hook moved to [guard.md#two-hooks](design/guard.md#two-hooks); the packages it shares with the core
-to [guard.md#decisions](design/guard.md#decisions).
+One compatibility exception: `stack --version --json` keeps `gh_model`, a diagnostic that fails R and U, because
+`stack-observe` reads it ([`cli-config.md`](design/cli-config.md#version-json)).
 
-### Extension Protocol (Process Boundary)
+### Intentionally not in core
 
-Moved to [extensions.md](design/extensions.md).
-
-## 4. Named Stages & Session Lifecycle
-
-The stages, their table and their firing rules moved to [extensions.md#stages](design/extensions.md#stages).
-
-Session identity and kits are core and not stages; their contracts moved to [kits.md](design/kits.md) and
-[compaction.md](design/compaction.md).
-
-### Intentionally Not in Core
-
-The extension contract's table of contents. Each row fails at least one core condition (required with no extension
-installed, unsafe if left to extensions, stable); the reasoning per built-in is in `docs/design/core-stages.md` §1.
+The extension contract's table of contents. Each row fails at least one of R, U and S.
 
 | Capability | Why not core | Extension path |
 |---|---|---|
-| `check public` (local paths, private terms) | optional; secret scanners and hooks are alternatives; the term policy varies | `stack-public`: `outbound` extension, and `stack-public check <range> …` for direct callers |
-| Local-path / private-term check of `pr merge --subject/--body` | same policy as `check public` | outbound extensions listed in `[merge].message_checks` (the owner lists `public`), run by `stack pr merge` |
-| Secrets read deny, local paths in `gh` publish inputs, catastrophic `rm` guard, Pencil Generate deny (on unless disabled) | optional; Claude Code settings, permission modes and scanners cover them; the lists are per user | `stack-guard hook claude pre-tool-use`, a bundled hook with its own `PreToolUse` entry ([guard.md](design/guard.md#two-hooks)) |
-| `[safety]` settings | read only by the checks above | `~/.config/stack/safety.toml` ([guard.md](design/guard.md#safetytoml)) |
-| `budget status` and a `state.md` byte threshold | display only, no caller; a byte count is not what diverts attention | dropped; the steward judges `state.md` by content; an extension if a caller appears |
-| Audit-due signal | its rule (K merges, kit state not updated) is policy | `stack-audit-due`: `merged` extension |
-| `observe`, `improve` | optional, paid, owner opt-in | `cycle` extensions |
-| `jev-*` | optional | `entry` / `outbound` / `cycle` extensions |
+| Public check (local paths, private terms) | optional; secret scanners and hooks are alternatives; the term policy varies | `stack-public`: an `outbound` extension, and `stack-public check <range> …` for direct callers ([`public-check.md`](design/public-check.md)) |
+| Local-path / private-term check of `pr merge --subject/--body` | same policy as the public check | outbound extensions listed in `[merge].message_checks` (the owner lists `public`), run by `stack pr merge` ([`merge.md`](design/merge.md#message-checks)) |
+| Secrets read deny, local paths in `gh` publish inputs, catastrophic `rm` guard, Pencil Generate deny (on unless disabled) | optional; Claude Code settings, permission modes and scanners cover them; the lists are per user | `stack-guard hook claude pre-tool-use`, a bundled hook with its own `PreToolUse` entry ([`guard.md`](design/guard.md#two-hooks)) |
+| Safety settings | read only by the checks above | `~/.config/stack/safety.toml` ([`guard.md`](design/guard.md#safetytoml)); a `[safety]` table in `config.toml` gets the unknown-key warning |
+| A kit-size command and a `state.md` byte threshold | display only, no program caller; a byte count is not what diverts attention | none; the steward judges `state.md` by content; an extension if a caller appears ([`cli-config.md`](design/cli-config.md#removed-commands)) |
+| Audit-due signal | its rule (K merges, kit state not updated) is policy | `stack-audit-due`: a `merged` extension ([`audit-due.md`](design/audit-due.md)) |
+| `observe`, `improve` | optional, paid, owner opt-in | `cycle` extensions ([`cycle.md`](design/cycle.md)) |
+| `jev-*` | optional | `entry` / `outbound` / `cycle` extensions ([`jev.md`](design/jev.md)) |
 
-### Mid-Session Promote & Handover (Unified)
-- **T0 (Ordinary session):** moved to [compaction.md#session-identity-export](design/compaction.md#session-identity-export).
-- **T1 (Promote):** User invokes `/stack` (or `/hiden`); agent runs `stack kit open <slug>`, writes `~/.local/state/stack/kits/<slug>/state.md`, and proceeds.
-- **T3 (Handover):** Parent orchestrator launches successor with `Run \`stack kit open <slug>\` and continue this orchestration.` (per-environment handover instructions live in `~/.config/stack/handover/{t3,herdr}.md`).
-- **Worker detection:** moved to [compaction.md#worker-detection](design/compaction.md#worker-detection).
+## Safety policy
 
-### Optional Jev (System One) Extensions
-- **Opt-in by key:** With no key, installed Jev extensions answer a live request (no `jev` replay field) with `pass` without a call. See the [setup instructions](../README.md#install) and the [key and failure contract](design/jev.md#request-handling).
-- `jev-router` (`entry`): deferred. It would point to the reference for each kit's step in progress; an active reference the kit declares and the second compact output emits whole needs no pointer. The default stage skips the absent binary. See the [router trigger](design/jev.md#jev-router).
-- `jev-semantic` (`outbound`): warns on possible meta-duty regressions and unsupported claims. The hiden `commit-pr` step calls it for PR creation and editing after `stack-public check` passes. CI runs without a live Jev key. See the [supported caller and request contract](design/jev.md#jev-semantic).
-- `jev-classify` (`cycle`): labels the 7-day owner replies of observe's `latest.json` (correction, drift, approval, request, noise), checks the qualified ones against the project's auto memory index, and writes `~/.local/state/stack/jev-classify/latest.json`. Each decision runs only when calibration enabled it; with qualification disabled the replies are listed `unevaluated`, and with the duplicate check disabled every candidate is listed unchecked. Report-only: it never blocks and never feeds `improve`. See the [classify contract](design/jev-classify.md).
+The safety extensions (`stack-guard`, `stack-public`) guard hard boundaries only: irreversible hazards with
+near-zero false positives. They deny secrets reads, local paths and private terms in public text, a direct recursive
+`rm` whose literal operand is `/`, the home directory, a drive root or a `.git` directory itself, and the owner's
+Pencil Generate call. Nothing broader. The core keeps only the raw-merge deny, which protects a stage, not content.
 
-## 5. Configuration (`~/.config/stack/config.toml`)
+The design keeps no over-defensive machinery: no owner-only merge list, no read-only live locks, no self-defending
+budget ratchets, no recovery state machines, no broad `git`, `rm` or deploy denies. A hook is a static guard against
+the agent's own mistakes, not a sandbox ([`guard.md`](design/guard.md#static-scope)).
 
-Moved to [cli-config.md#configtoml](design/cli-config.md#configtoml).
+## Platforms
 
-## 6. Migration Roadmap
+macOS (arm64), Linux (x64) and Windows (x64); [`AGENTS.md`](../AGENTS.md) states the CI and portability rules.
 
-1. **Phase 1 (dotfiles immediate cleanup):** Stop ordinary-session misfires (`startup`/`resume` auto-injection, `Stop` block, `~/.t3/worktrees/` worker guess) and remove wolf-crying denies (`deny-rm.sh`, overly broad `git`/`deploy` rules) in `shuymn/dotfiles`.
-2. **Phase 2 (`shuymn/stack` Go core):** Implement `kit open/close`, `hook claude session-start/pre-tool-use`, `pr merge`, `check public`, `budget status` (both left the core in item 5), `run` with unit/fixture tests passing on macOS, Linux, and Windows CI. Wire into dotfiles and delete the legacy Python hooks they replace.
-3. **Phase 3 (retire legacy `kaizen` & switch `cycle`):** Implement minimal `extensions/observe` and `extensions/improve` (with `writing.md`), switch `launchd` to `stack run cycle`, retire `apply.py`/`ready.py`/old `improve.py`/`.claude/kaizen-managed`, and update `skills/` (`attention.md`, `commit-pr.md`, `retro.md`), `agents/steward.md`, and `statusline.sh.tmpl`. Design: `docs/design/phase3-cycle.md`. Status: done, including the last step, retiring the kaizen scripts in `shuymn/dotfiles` (design §6, dotfiles PR 4). The legacy cycle state and the live copy of the retired global attention items are removed (design §6, after retirement); the kept probe still uses its own results.
-4. **Phase 4 (Jev extensions):** `jev-semantic` and `jev-classify` are implemented (classify's decisions ship enabled only when `jev-calibrate --ext classify` passes each decision's own gate, qualification also needing the end-to-end list to pass or a matching owner acceptance of its failure). The committed cutoffs enable qualification and leave the duplicate check disabled; [jev-calibration.md](design/jev-calibration.md#activation) states the gates and [its Status](design/jev-calibration.md#status) the decision to stop tuning the duplicate check. `jev-router` is deferred under its own trigger. See [jev.md](design/jev.md) for offline replay and [jev-calibration.md](design/jev-calibration.md) for calibration.
-5. **Core stages (v11):** Done. §§3–5 state the stage semantics, which guards and checks live in `stack-guard` and `stack-public`, the `[merge].message_checks` of `pr merge` and the default `merged` extension. Design: `docs/design/core-stages.md`; the PowerShell guard and its oracle: `docs/design/powershell-guard.md` (C11).
+## Ownership with `shuymn/dotfiles`
+
+`shuymn/dotfiles` holds the skills (the hiden orchestrator skill, its references and agents), the owner's Claude
+Code settings that wire the hooks, the owner's `config.toml`, and the scheduled cycle job; it deploys them with
+`make apply`. This repository holds the `stack` CLI, the optional `extensions/` and the `--replay` `fixtures/`.
+
+The side whose code reads or writes an artifact owns its format. What `stack` reads or writes and the owner's setup
+also uses (kit files, `sessions/<id>.kits`, the printed and restored text, the audit-due line) is specified here;
+`shuymn/dotfiles` says only when and why to use it. The index of those artifacts is
+[`kits.md`](design/kits.md#artifacts-and-owners). The steward's report format and dispatch rules belong to
+`shuymn/dotfiles` and are not specified here.
+
+## Layout and import boundaries
+
+```text
+cmd/stack/          the `stack` binary
+internal/           the core packages
+extensions/         optional extension binaries (observe, improve, audit-due, public, guard, jev-*) and their
+                    shared packages under extensions/internal/
+fixtures/           `--replay` fixtures
+docs/               this page, prior art and the design docs under docs/design/
+scripts/test        the completion check
+```
+
+The extensions are Go in this module: one pinned toolchain, CI on all three OSes, single binaries on `PATH` that the
+core finds by name, and shared test helpers. The boundary between them and the core is therefore a lint rule
+(`depguard` in `.golangci.yaml`), not the compiler ([`cycle.md`](design/cycle.md#decisions)):
+
+- **`extensions`:** non-test files under `extensions/` import no `internal/` package; they use the extension
+  protocol and the documented CLI.
+- **`extension-guard`:** the exception. Non-test files of `extensions/guard` may import exactly `internal/shell`,
+  `internal/powershell`, `internal/ghargs`, `internal/paths` and `internal/hookio`, so `stack-guard` and the core
+  raw-merge deny parse commands alike ([`guard.md`](design/guard.md#decisions)).
+- **`extension-tests`:** extension tests may import only `internal/proc/proctest` and `internal/gittest`.
+- **`core`:** nothing under `cmd/` or `internal/` imports `extensions/`.
+
+Packages the extensions need from the core's behaviour are copies under `extensions/internal/` (paths, process
+runner); they follow the contract of the doc whose component uses them.
+
+## Stages
+
+The core defines every stage; extensions attach only to these
+([`extensions.md`](design/extensions.md#stages)):
+
+- **`entry`** injects context after `stack kit open` and at the compact restore; cannot block.
+- **`outbound`** gates text before it leaves (push hooks, CI, skills, and `stack pr merge` messages); the only stage
+  that can block.
+- **`merged`** observes a merge `stack pr merge` verified; cannot block.
+- **`cycle`** observes the owner's scheduled review; cannot block.
+
+Tool use is not a stage: Claude Code's `PreToolUse` hooks already order, filter and combine tool-use gates.
+
+## Components and docs
+
+| Code | Doc |
+|---|---|
+| `cmd/stack`, `internal/cli` (dispatch, exit codes), `internal/config`, `internal/paths`, `internal/hookio`, `internal/proc`, `internal/input` | [`cli-config.md`](design/cli-config.md) |
+| `internal/ext`, `stack run`, the `--replay` fixture format | [`extensions.md`](design/extensions.md) |
+| `internal/kit`, `stack kit` | [`kits.md`](design/kits.md) |
+| `internal/session`, the active-reference declarations, the SessionStart hooks | [`compaction.md`](design/compaction.md) |
+| `internal/merge`, `internal/github`, `stack pr merge` | [`merge.md`](design/merge.md) |
+| `extensions/auditdue` | [`audit-due.md`](design/audit-due.md) |
+| `internal/guard`, `internal/shell`, `internal/ghargs`, the core PreToolUse hook, `extensions/guard`, `extensions/internal/safety` | [`guard.md`](design/guard.md) |
+| `internal/powershell`, the PowerShell paths of both guards | [`powershell-guard.md`](design/powershell-guard.md) |
+| `extensions/public`, `extensions/internal/publictext`, `extensions/internal/checkpub` | [`public-check.md`](design/public-check.md) |
+| what the cycle extensions share | [`cycle.md`](design/cycle.md) |
+| `extensions/observe` | [`observe.md`](design/observe.md) |
+| `extensions/improve` | [`improve.md`](design/improve.md) |
+| `extensions/internal/jev`, `extensions/jev/semantic`, the router (not built) | [`jev.md`](design/jev.md) |
+| `extensions/jev/classify`, `extensions/internal/t3loc` | [`jev-classify.md`](design/jev-classify.md) |
+| `extensions/jev/calibrate`, `jev-calibrate`, the Jev calibration corpora | [`jev-calibration.md`](design/jev-calibration.md) |
+
+`extensions/internal/paths` and `extensions/internal/proc` (copies for extensions) and the test helpers
+`internal/proc/proctest` and `internal/gittest` have no doc of their own. Library and dependency choices are in
+[`prior-art.md`](prior-art.md).
+
+## Design doc conventions
+
+- **Current state only.** A design doc states the contract as it is: no history, no version labels, no review
+  rounds.
+- **Template:** scope, then the contract sections, then Decisions (settled or provisional; the decision and its
+  reason, a rejected option only when it explains the design), Accepted limits or Risks, and Contract checks.
+  Headings are unnumbered; references are `doc.md#heading`.
+- **Contracts, not internals.** Caller-visible behaviour stays even where the code shows it: markers, exit codes,
+  limits, formats, settings, environment variables. Internal mechanics, `file:line` citations and helper or type
+  names are left to the code.
+- **One term per concept:** *kit context* (what `kit open` prints), *compact restore* (the first SessionStart
+  hook's output), *active-reference output* (the second hook's output), *extension result* (one extension's entry in
+  the aggregate), *aggregate* (`stack run` stdout), *cycle job* (the dotfiles `launchd` job), *cycle stage*
+  (`stack run cycle`), *message checks* (`[merge].message_checks`) and *outbound selection* (`[stages].outbound`).
+  Literal keys, markers and output labels are kept verbatim.
+- **Contract checks** are a table `| ID | Claim (EARS) | Tests |`. A test is `<package dir>.<TestName>` (the
+  directory tells same-named tests apart) or a kind: `lint` (a `.golangci.yaml` rule run by `scripts/test`),
+  `fixture` (a replay fixture run by a named test), `manual` (a recurring owner check), `cross-repo` (a test in
+  `shuymn/dotfiles`), `provisional` (a claim of an unbuilt component). A cell says what the named test does not
+  assert when it covers only part of the claim.
+- **Go comments** cite a claim by its ID and a doc by its path, without section numbers.
+
+Each doc's claim IDs carry its prefix:
+
+| Prefix | Doc |
+|---|---|
+| `ARC` | this page |
+| `CFG` | [`cli-config.md`](design/cli-config.md) |
+| `EXT` | [`extensions.md`](design/extensions.md) |
+| `KIT` | [`kits.md`](design/kits.md) |
+| `CMP` | [`compaction.md`](design/compaction.md) |
+| `MRG` | [`merge.md`](design/merge.md) |
+| `AUD` | [`audit-due.md`](design/audit-due.md) |
+| `GRD` | [`guard.md`](design/guard.md) |
+| `PS` | [`powershell-guard.md`](design/powershell-guard.md) |
+| `PUB` | [`public-check.md`](design/public-check.md) |
+| `CYC` | [`cycle.md`](design/cycle.md) |
+| `OBS` | [`observe.md`](design/observe.md) |
+| `IMP` | [`improve.md`](design/improve.md) |
+| `JEV` | [`jev.md`](design/jev.md) |
+| `CLS` | [`jev-classify.md`](design/jev-classify.md) |
+| `CAL` | [`jev-calibration.md`](design/jev-calibration.md) |
+
+## Contract checks
+
+| ID | Claim (EARS) | Tests |
+|---|---|---|
+| ARC-1 | The core shall not name or link in a content check: `stack` usage shall not list `check public`, `stack check public` shall be an unknown command (exit 2), and `./cmd/stack` shall depend on no `extensions/` package, public-text or public-check package and no JavaScript parser; with no extension installed, the core shall still provide every stage, session identity, kits and their restore, the checked merge and the raw-merge deny. | `internal/cli.TestCommands`; `lint` (`core` rule). `TestCommands` asserts the usage, the unknown command and the dependency list. The zero-extension clause has no test of its own: [EXT-7](design/extensions.md#contract-checks) covers `stack run` with nothing installed, and the other capabilities are covered by their component docs' checks |
+| ARC-2 | Non-test files under `extensions/` shall import no `internal/` package, except `extensions/guard`, which may import exactly `internal/shell`, `internal/powershell`, `internal/ghargs`, `internal/paths` and `internal/hookio`; extension tests shall import only `internal/proc/proctest` and `internal/gittest` from the core; nothing under `cmd/` or `internal/` shall import `extensions/`. | `lint` (`extensions`, `extension-guard`, `extension-tests`, `core` rules) |
+| ARC-3 | The docs shall carry no local path or private term, and no steward report format or dispatch rule (owned by `shuymn/dotfiles`). | `extensions/internal/publictext.TestRepoTree` (local paths in every listed file; it does not check private terms); `stack-public check` on the range of each change (local paths and private terms); `manual`: review changed docs for a report length, a report or evidence format, or when and how steward is started |
