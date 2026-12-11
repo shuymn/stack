@@ -90,10 +90,11 @@ func readTranscript(ctx context.Context, path string, upTo int) ([]record, error
 	return recs, nil
 }
 
-// transcriptRecord sorts one transcript line (§3.2 Resolution): a user record with string content
-// that is not a tool result is a compaction when it is a summary (marked meta or not), else a
-// prompt unless it is meta; a prompt is an owner turn when it also passes observe's typed-command
-// filter and its origin is human. Any other user record is a tool result. An assistant record is text when it has text blocks, else a tool call.
+// transcriptRecord sorts one transcript line (jev-classify.md#resolution): a user record with
+// string content that is not a tool result is a compaction when it is a summary (marked meta or
+// not), else a prompt unless it is meta; a prompt is an owner turn when it also passes observe's
+// typed-command filter and its origin is human. Any other user record is a tool result. An
+// assistant record is text when it has text blocks, else a tool call.
 func transcriptRecord(line []byte) record {
 	var l tline
 	if json.Unmarshal(line, &l) != nil {

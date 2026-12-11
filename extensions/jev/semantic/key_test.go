@@ -53,7 +53,7 @@ func putKey(t *testing.T, home, content string, dir bool) {
 
 func noEnv(string) string { return "" }
 
-// TestKeyFile covers the key lookup of a live request (§3.1).
+// TestKeyFile covers the key lookup of a live request (jev.md#key).
 func TestKeyFile(t *testing.T) {
 	r := stateRepo(t)
 

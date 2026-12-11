@@ -30,7 +30,8 @@ func (c clsFixture) name() string {
 	return filepath.Base(filepath.Dir(c.path)) + "/" + filepath.Base(c.path)
 }
 
-// fixed reports a fixture matched by the §3.5 fixed rule rather than exactly.
+// fixed reports a fixture matched by the rule of jev-calibration.md#fixed-fixtures rather than
+// exactly.
 func (c clsFixture) fixed() bool { return filepath.Base(filepath.Dir(c.path)) == "fixed" }
 
 func loadFixtures(t *testing.T) []clsFixture {
@@ -153,7 +154,8 @@ func (c clsFixture) env(extra ...string) []string {
 	return env
 }
 
-// wantItem is the part of a report item a fixed fixture matches (§3.5).
+// wantItem is the part of a report item a fixed fixture matches
+// (jev-calibration.md#fixed-fixtures).
 //
 //nolint:tagliatelle // the report uses snake_case keys.
 type wantItem struct {
@@ -313,7 +315,7 @@ func TestFixtureBuild(t *testing.T) {
 	}
 }
 
-// TestFixtures is C12 for classify: every fixed fixture and every recorded cal fixture, through
+// TestFixtures is CLS-5 for classify: every fixed fixture and every recorded cal fixture, through
 // the built binaries, gives one self-answered result with its expect and want, once with the key
 // unset and once with a dummy key and an endpoint that fails the test on any request; a fixture
 // with its records deleted, or its dup_ record deleted alone, fails its want.

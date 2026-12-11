@@ -12,7 +12,8 @@ import (
 	"github.com/shuymn/stack/extensions/internal/jev"
 )
 
-// Layout kinds of a fixture's repo spec: what the test builds under the fixture's root (§3.4).
+// Layout kinds of a fixture's repo spec: what the test builds under the fixture's root
+// (jev-classify.md#replay-specifics).
 const (
 	// LayoutCheckout is an ordinary checkout with one commit.
 	LayoutCheckout = "checkout"

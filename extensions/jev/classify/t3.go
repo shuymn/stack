@@ -146,7 +146,7 @@ func (s SQLite) query(ctx context.Context, query string, into any) error {
 }
 
 // childContext ends a child ChildMargin before the work deadline, so killing it and reaping its
-// pipes fit inside the budget (§3.1).
+// pipes fit inside the budget (jev.md#budgets).
 func childContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if d, ok := ctx.Deadline(); ok {
 		return context.WithDeadline(ctx, d.Add(-jev.ChildMargin))

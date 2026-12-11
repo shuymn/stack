@@ -1,6 +1,6 @@
 // Package t3loc forms the locator of a T3 Code message row, shared by observe, which writes it
 // into an item's where, and jev-classify, which matches rows to items by it
-// (docs/design/phase4-jev.md §3.2), so producer and consumer cannot drift.
+// (docs/design/jev-classify.md), so producer and consumer cannot drift.
 package t3loc
 
 import (

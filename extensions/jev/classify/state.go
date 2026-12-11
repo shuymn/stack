@@ -8,7 +8,7 @@ import (
 	"github.com/shuymn/stack/extensions/internal/jev"
 )
 
-// Labels of the kind_ question (§3.2 Classification).
+// Labels of the kind_ question (jev-classify.md#classification).
 const (
 	LabelCorrection = "correction"
 	LabelDrift      = "drift"
@@ -44,7 +44,8 @@ func KindQuestion(id string) jev.Question {
 	}
 }
 
-// dupInstructions are the dup_ question's instructions around the reply ID (§3.2 Duplicate).
+// dupInstructions are the dup_ question's instructions around the reply ID
+// (jev-classify.md#duplicates).
 const (
 	dupInstructionsHead = "Does `memory_index` already cover every required rule of reply `"
 	dupInstructionsTail = "`? First settle from the `owner` turn and the `assistant` message " +
@@ -85,7 +86,7 @@ func DupQuestion(id string) jev.Question {
 }
 
 // Order sorts resolved items newest first by observe's ts, ties in observe's item order, and
-// numbers them r1, r2, … in that order (§3.2 Classification).
+// numbers them r1, r2, … in that order (jev-classify.md#classification).
 func Order(items []*Item) []*Item {
 	out := slices.Clone(items)
 	slices.SortStableFunc(out, func(a, b *Item) int {
@@ -101,7 +102,7 @@ func Order(items []*Item) []*Item {
 func ID(i int) string { return fmt.Sprintf("r%d", i+1) }
 
 // KindInput packs the ordered resolved items, each whole with its own kind_ question
-// (§3.1 unit-question mode).
+// (jev.md#batching, unit questions).
 func KindInput(ordered []*Item) jev.Input {
 	units := make([]jev.Unit, len(ordered))
 	for i, it := range ordered {

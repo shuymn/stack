@@ -1,5 +1,5 @@
-// Command stack-jev-classify is the jev-classify cycle extension (docs/design/phase4-jev.md
-// §3.2): it answers one cycle request of the extension protocol.
+// Command stack-jev-classify is the jev-classify cycle extension (docs/design/jev-classify.md):
+// it answers one cycle request of the extension protocol.
 package main
 
 import (

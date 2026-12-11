@@ -6,13 +6,13 @@ import (
 	"github.com/shuymn/stack/extensions/internal/jev"
 )
 
-// Question names (§3.2).
+// Question names (jev.md#jev-semantic).
 const (
 	MetaDuty    = "meta_duty_regression"
 	Unsupported = "unsupported_claim"
 )
 
-// Questions are the two noul questions of §3.2, in the order they are sent.
+// Questions are the two noul questions of jev.md#jev-semantic, in the order they are sent.
 var Questions = []jev.Question{
 	{
 		Name: MetaDuty,

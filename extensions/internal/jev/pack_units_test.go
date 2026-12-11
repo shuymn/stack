@@ -84,11 +84,11 @@ func bodies(plan Plan) []string {
 	return out
 }
 
-// TestPackUnits is C3's unit-question mode: units never split, a unit's questions only on the
+// TestPackUnits is JEV-3's unit-question mode: units never split, a unit's questions only on the
 // request carrying it, a request closed at whichever budget its next unit would pass first, and
 // one disposition per unit.
 //
-//nolint:gocyclo,maintidx // one subtest per claim of C3's unit-question mode
+//nolint:gocyclo,maintidx // one subtest per claim of JEV-3's unit-question mode
 func TestPackUnits(t *testing.T) {
 	two := []Unit{item(1, 600, 40), item(2, 600, 40)}
 	qsize := func(units ...Unit) int {

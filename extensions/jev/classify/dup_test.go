@@ -8,7 +8,8 @@ import (
 	"testing"
 )
 
-// The dup_ question as §3.2 states it, written out here rather than taken from the code.
+// The dup_ question as jev-classify.md#duplicates states it, written out here rather than taken
+// from the code.
 const (
 	wantDupInstructions = "Does `memory_index` already cover every required rule of reply `r7`? " +
 		"First settle from the `owner` turn and the `assistant` message which of the agent's " +
@@ -33,9 +34,9 @@ const (
 		"needed to read one is not settled, or a required rule has no covering line"
 )
 
-// TestDupQuestion is C9's dup_r<n> request: the state keys memory_index, owner, assistant, reply
+// TestDupQuestion is CLS-8's dup_r<n> request: the state keys memory_index, owner, assistant, reply
 // in that order, each text whole, and one question with the name, type, instructions and both
-// criteria exactly as §3.2 states them.
+// criteria exactly as jev-classify.md#duplicates states them.
 func TestDupQuestion(t *testing.T) {
 	it := &Item{
 		Owner: "Fix the seed script only.", Assistant: "I edited migration 0042.",

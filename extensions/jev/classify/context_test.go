@@ -12,7 +12,7 @@ import (
 // ctxLines splits a context into its lines.
 func ctxLines(r result) []string { return strings.Split(r.resp.Context, "\n") }
 
-// TestContext is C9's context and coverage: order, markers, the 10-line bound with every
+// TestContext is CLS-10's context and coverage: order, markers, the 10-line bound with every
 // candidate's excerpt in the report, and complete with the coverage lines for an empty healthy
 // week, an empty week with a failed source, an all-unresolved week and a removed worktree; with
 // the duplicate check disabled, every candidate marked and the disabled line with its suffix (a

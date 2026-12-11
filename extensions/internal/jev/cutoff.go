@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-// Calibration constants (§3.5); cutoffs are scanned in hundredths.
+// Calibration constants (jev-calibration.md#cutoff-rule); cutoffs are scanned in hundredths.
 const (
 	percent = 100
 	// minCutoff is the floor of both scans: a score under 0.50 leans no, and easy negatives would
@@ -208,14 +208,15 @@ type Table struct {
 	// Placeholder, when set, marks a table not yet produced by a live calibration run.
 	Placeholder string              `json:"placeholder,omitempty"`
 	Decisions   map[string]Decision `json:"decisions"`
-	// EndToEnd is classify's activation score on heldout (§3.5 Activation), absent elsewhere.
+	// EndToEnd is classify's activation score on heldout (jev-calibration.md#activation), absent
+	// elsewhere.
 	EndToEnd *EndToEnd `json:"end_to_end,omitempty"`
 	// Accepted is the owner's acceptance of an end-to-end result under its target.
 	Accepted *Acceptance `json:"accepted,omitempty"`
 }
 
-// End-to-end lists (§3.5 Activation): which list is scored follows the duplicate decision's own
-// gate.
+// End-to-end lists (jev-calibration.md#activation): which list is scored follows the duplicate
+// decision's own gate.
 const (
 	// ListNew is the qualified items whose dup_ score is below the duplicate cutoff, scored
 	// against the items labelled correcting and new.
@@ -227,7 +228,7 @@ const (
 
 // EndToEnd scores the list the report would show against the labelled items on heldout, with the
 // cutoffs that passed their own gates, before the end-to-end gate sets qualification's enabled
-// bit (§3.5 Activation).
+// bit (jev-calibration.md#activation).
 //
 //nolint:tagliatelle // the cutoff table uses snake_case keys.
 type EndToEnd struct {

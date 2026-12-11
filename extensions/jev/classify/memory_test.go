@@ -92,8 +92,8 @@ func wantMemory(t *testing.T, got Memory, outcome, reason string) {
 	}
 }
 
-// TestMemoryDir is C9's memory lookup: the directory is found only as §3.2 establishes it, each
-// case with a decoy index where a wrong lookup would land.
+// TestMemoryDir is CLS-7's memory lookup: the directory is found only as jev-classify.md#duplicates
+// establishes it, each case with a decoy index where a wrong lookup would land.
 //
 //nolint:maintidx // one subtest per layout
 func TestMemoryDir(t *testing.T) {
@@ -330,7 +330,7 @@ func TestClaudeConfig(t *testing.T) {
 }
 
 // TestProjectName pins the encoding on fixed POSIX and Windows paths: every byte outside
-// [A-Za-z0-9] becomes '-' (an observed behaviour, §3.2).
+// [A-Za-z0-9] becomes '-' (an observed behaviour, jev-classify.md#duplicates).
 func TestProjectName(t *testing.T) {
 	// Home-like paths are built at run time, so no local path is written in this file.
 	posix := "/" + strings.Join([]string{"home", "dev", "src"}, "/")
