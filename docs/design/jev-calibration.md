@@ -36,19 +36,22 @@ transport, planned as 3 attempts per body, whether or not the decision it calibr
 request:
 
 - `--ext semantic` loads every fixture, `fixed` ones included (a malformed one fails before any request; `fixed`
-  fixtures are never sent). It does not check the corpus rules: a structurally short custom corpus is sent and
-  fitted, and its decisions then ship disabled by the eligibility rule.
+  fixtures are never sent). It does not check the corpus rules: a custom corpus below the semantic corpus quotas
+  is sent and fitted, and each decision ships disabled only if it fails the eligibility of the
+  [cutoff rule](#cutoff-rule) (6 + 6 `fit` and 3 + 3 `heldout` cases and the scores), which is lower than the quotas.
 - `--ext classify` loads only `cal/*.json` (a malformed `fixed` fixture does not stop it) and refuses a corpus that
   fails the classify corpus check before sending anything.
 
 **Clocks.**
 
-- Each attempt has its own 1 min timeout. A semantic fixture's git preparation is bounded at 2 min, and each git
-  call that builds a classify fixture's repository at 1 min.
-- Classify fixtures run through the runtime path, so each pass through a fixture also has classify's own budget and
-  work deadline ([`jev.md`](jev.md#budgets)): the 3 planned attempts of a body share what remains of that work
-  deadline, each ending 0.1 s before it, and an attempt that reaches the transport after that sends nothing and adds
-  no ledger line. No test guards all three sends under classify's deadline.
+- A semantic fixture's git preparation is bounded at 2 min, and each git call that builds a classify fixture's
+  repository at 1 min.
+- Each attempt's deadline is 1 min from its start; for classify fixtures, which run through the runtime path with
+  classify's own budget ([`jev.md`](jev.md#budgets)), it is the earlier of that and the fixture pass's work
+  deadline. The HTTP request ends 0.1 s before the attempt's deadline, so a stalled request is cut about 59.9 s into
+  the attempt or 0.1 s before the work deadline. The 3 planned attempts of a body run one after another; an attempt
+  whose deadline is already less than 0.1 s away sends nothing and adds no ledger line. No test guards all three
+  sends under classify's deadline.
 - Each attempt that is sent tries to append a [ledger](jev.md#usage-ledger) line with extension `jev-calibrate`.
 
 **Writes.**
