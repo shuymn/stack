@@ -138,19 +138,24 @@ func readPrefixes(
 	t.Helper()
 	prefixes := map[string]string{}
 	lines := readLines(t, root, architectureDoc)
-	in := false
+	in, header := false, false
 	for i, line := range lines {
 		at := location{architectureDoc, i + 1}
+		line = strings.TrimSpace(line)
 		switch {
 		case isHeader(line, "Prefix", "Doc"):
-			in = true
+			in, header = true, true
 			continue
 		case !in:
 			continue
+		case header:
+			header = false
+			if !isSeparator(line) {
+				report(at, "table header is not followed by a separator row")
+			}
+			continue
 		case !strings.HasPrefix(line, "|"):
 			in = false
-			continue
-		case isSeparator(line):
 			continue
 		}
 		m := prefixRow.FindStringSubmatch(line)
@@ -184,19 +189,24 @@ func (c *claims) readTable(
 	report func(location, string, ...any),
 ) {
 	t.Helper()
-	in := false
+	in, header := false, false
 	for i, line := range readLines(t, root, rel) {
 		at := location{rel, i + 1}
+		line = strings.TrimSpace(line)
 		switch {
 		case isHeader(line, "ID", "Claim (EARS)", "Tests"):
-			in = true
+			in, header = true, true
 			continue
 		case !in:
 			continue
+		case header:
+			header = false
+			if !isSeparator(line) {
+				report(at, "table header is not followed by a separator row")
+			}
+			continue
 		case !strings.HasPrefix(line, "|"):
 			in = false
-			continue
-		case isSeparator(line):
 			continue
 		}
 		cells := splitRow(line)
@@ -235,7 +245,7 @@ func splitRow(line string) []string {
 		cur   strings.Builder
 		code  bool
 	)
-	body := strings.TrimSuffix(strings.TrimPrefix(line, "|"), "|")
+	body := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(line), "|"), "|")
 	for i := 0; i < len(body); i++ {
 		ch := body[i]
 		switch {
