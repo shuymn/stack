@@ -66,7 +66,7 @@ Outcomes:
 - the per-run locator query failing (a non-zero exit, a diagnostic on stderr, unusable output, or output over the
   256 MiB cap per query) → every T3 item `unresolved` (`sqlite3 failed`); a thread query failing → that thread's
   items only;
-- the cwd query failing in those ways → the run proceeds and T3 items go on to classification; a qualified T3 item's duplicate check is then
+- the cwd query failing in those ways → the run proceeds and T3 items go on to classification while qualification is enabled (with it disabled, resolved items are `unevaluated`); a qualified T3 item's duplicate check is then
   `unassessed` (`cwd unknown`) while the duplicate check is enabled, and `duplicate check disabled` otherwise (the
   shipped setting);
 - these ordinary T3 query failures leave transcript items unaffected;
