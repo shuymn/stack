@@ -117,12 +117,58 @@ func readDir(t *testing.T, root, rel, suffix string) []string {
 	return names
 }
 
-func isHeader(line string, want ...string) bool {
-	return strings.HasPrefix(line, "|") && slices.Equal(splitRow(line), want)
+type tableRow struct {
+	at   location
+	line string
 }
 
-func isSeparator(line string) bool {
-	for _, cell := range splitRow(line) {
+func tableRows(
+	lines []string,
+	rel string,
+	report func(location, string, ...any),
+	header ...string,
+) []tableRow {
+	var rows []tableRow
+	in, afterHeader, fenced := false, false, false
+	for i, raw := range lines {
+		at := location{rel, i + 1}
+		line := strings.TrimRight(raw, " \t")
+		body := strings.TrimLeft(line, " ")
+		tableLine := false
+		if len(line)-len(body) < 4 {
+			if strings.HasPrefix(body, "```") || strings.HasPrefix(body, "~~~") {
+				fenced = !fenced
+				in = false
+				continue
+			}
+			tableLine = !fenced && strings.HasPrefix(body, "|")
+		}
+		switch {
+		case !in:
+			if tableLine && slices.Equal(splitRow(body), header) {
+				in, afterHeader = true, true
+			}
+		case afterHeader:
+			afterHeader = false
+			if !tableLine || !isSeparator(body, len(header)) {
+				report(at, "table header is not followed by a %d-cell separator row", len(header))
+				in = false
+			}
+		case !tableLine:
+			in = false
+		default:
+			rows = append(rows, tableRow{at: at, line: body})
+		}
+	}
+	return rows
+}
+
+func isSeparator(line string, n int) bool {
+	cells := splitRow(line)
+	if len(cells) != n {
+		return false
+	}
+	for _, cell := range cells {
 		if !separator.MatchString(cell) {
 			return false
 		}
@@ -138,26 +184,8 @@ func readPrefixes(
 	t.Helper()
 	prefixes := map[string]string{}
 	lines := readLines(t, root, architectureDoc)
-	in, header := false, false
-	for i, line := range lines {
-		at := location{architectureDoc, i + 1}
-		line = strings.TrimSpace(line)
-		switch {
-		case isHeader(line, "Prefix", "Doc"):
-			in, header = true, true
-			continue
-		case !in:
-			continue
-		case header:
-			header = false
-			if !isSeparator(line) {
-				report(at, "table header is not followed by a separator row")
-			}
-			continue
-		case !strings.HasPrefix(line, "|"):
-			in = false
-			continue
-		}
+	for _, row := range tableRows(lines, architectureDoc, report, "Prefix", "Doc") {
+		at, line := row.at, row.line
 		m := prefixRow.FindStringSubmatch(line)
 		if m == nil {
 			report(at, "unparsable prefix row %q", line)
@@ -189,26 +217,8 @@ func (c *claims) readTable(
 	report func(location, string, ...any),
 ) {
 	t.Helper()
-	in, header := false, false
-	for i, line := range readLines(t, root, rel) {
-		at := location{rel, i + 1}
-		line = strings.TrimSpace(line)
-		switch {
-		case isHeader(line, "ID", "Claim (EARS)", "Tests"):
-			in, header = true, true
-			continue
-		case !in:
-			continue
-		case header:
-			header = false
-			if !isSeparator(line) {
-				report(at, "table header is not followed by a separator row")
-			}
-			continue
-		case !strings.HasPrefix(line, "|"):
-			in = false
-			continue
-		}
+	for _, row := range tableRows(readLines(t, root, rel), rel, report, "ID", "Claim (EARS)", "Tests") {
+		at, line := row.at, row.line
 		cells := splitRow(line)
 		if len(cells) != 3 {
 			report(at, "contract-check row has %d cells, want 3", len(cells))
