@@ -159,11 +159,11 @@ Tool use is not a stage: Claude Code's `PreToolUse` hooks already order, filter 
   the aggregate), *aggregate* (`stack run` stdout), *cycle job* (the dotfiles `launchd` job), *cycle stage*
   (`stack run cycle`), *message checks* (`[merge].message_checks`) and *outbound selection* (`[stages].outbound`).
   Literal keys, markers and output labels are kept verbatim.
-- **Contract checks** are a table `| ID | Claim (EARS) | Tests |`. A test is `<package dir>.<TestName>` (the
-  directory tells same-named tests apart) or a kind: `lint` (a `.golangci.yaml` rule run by `scripts/test`),
-  `fixture` (a replay fixture run by a named test), `manual` (a recurring owner check), `cross-repo` (a test in
-  `shuymn/dotfiles`), `provisional` (a claim of an unbuilt component). A cell says what the named test does not
-  assert when it covers only part of the claim.
+- **Contract checks** are the one table `| ID | Claim (EARS) | Tests |` in each doc, the first table under its
+  `## Contract checks` heading. A test is `<package dir>.<TestName>` (the directory tells same-named tests apart) or
+  a kind: `lint` (a `.golangci.yaml` rule run by `scripts/test`), `fixture` (a replay fixture run by a named test),
+  `manual` (a recurring owner check), `cross-repo` (a test in `shuymn/dotfiles`), `provisional` (a claim of an
+  unbuilt component). A cell says what the named test does not assert when it covers only part of the claim.
 - **Go comments** cite a claim by its ID and a doc by its path, without section numbers.
 
 Each doc's claim IDs carry its prefix:

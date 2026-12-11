@@ -15,7 +15,13 @@ import (
 	"testing"
 )
 
-const architectureDoc = "docs/architecture.md"
+const (
+	architectureDoc = "docs/architecture.md"
+	prefixHeading   = "## Design doc conventions"
+	contractHeading = "## Contract checks"
+)
+
+var contractHeader = []string{"ID", "Claim (EARS)", "Tests"}
 
 var (
 	prefixRow    = regexp.MustCompile("^\\| `([A-Z]+)` \\| (.+) \\|$")
@@ -55,9 +61,16 @@ func TestContractTags(t *testing.T) {
 
 	c := claims{ids: map[string]location{}}
 	c.prefixes = readPrefixes(t, root, report)
-	c.readTable(t, root, architectureDoc, report)
+	tables := map[string]int{}
+	for _, doc := range mappedDocs(c.prefixes) {
+		if _, err := os.Stat(filepath.Join(root, filepath.FromSlash(doc))); err == nil {
+			tables[doc] = c.readTable(t, root, doc, report)
+		}
+	}
+	checkHeaders(t, root, architectureDoc, tables[architectureDoc], report)
 	for _, name := range readDir(t, root, "docs/design", ".md") {
-		c.readTable(t, root, "docs/design/"+name, report)
+		doc := "docs/design/" + name
+		checkHeaders(t, root, doc, tables[doc], report)
 	}
 	if len(c.ids) == 0 {
 		t.Fatal("no claim IDs found in any contract-check table")
@@ -99,7 +112,40 @@ func readLines(t *testing.T, root, rel string) []string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
+	for i, line := range lines {
+		lines[i] = strings.TrimRight(line, " \t")
+	}
+	return lines
+}
+
+func checkHeaders(
+	t *testing.T,
+	root, doc string,
+	table int,
+	report func(location, string, ...any),
+) {
+	t.Helper()
+	for i, line := range readLines(t, root, doc) {
+		if isTableLine(line) && slices.Equal(splitRow(line), contractHeader) && table != i+1 {
+			report(
+				location{doc, i + 1},
+				"contract-check header outside the %q table",
+				contractHeading,
+			)
+		}
+	}
+}
+
+func mappedDocs(prefixes map[string]string) []string {
+	var docs []string
+	for _, doc := range prefixes {
+		if !slices.Contains(docs, doc) {
+			docs = append(docs, doc)
+		}
+	}
+	slices.Sort(docs)
+	return docs
 }
 
 func readDir(t *testing.T, root, rel, suffix string) []string {
@@ -122,45 +168,44 @@ type tableRow struct {
 	line string
 }
 
-func tableRows(
+func isTableLine(line string) bool { return strings.HasPrefix(line, "|") }
+
+func firstTable(
 	lines []string,
-	rel string,
+	rel, heading string,
 	report func(location, string, ...any),
 	header ...string,
-) []tableRow {
-	var rows []tableRow
-	in, afterHeader, fenced := false, false, false
-	for i, raw := range lines {
-		at := location{rel, i + 1}
-		line := strings.TrimRight(raw, " \t")
-		body := strings.TrimLeft(line, " ")
-		tableLine := false
-		if len(line)-len(body) < 4 {
-			if strings.HasPrefix(body, "```") || strings.HasPrefix(body, "~~~") {
-				fenced = !fenced
-				in = false
-				continue
-			}
-			tableLine = !fenced && strings.HasPrefix(body, "|")
-		}
-		switch {
-		case !in:
-			if tableLine && slices.Equal(splitRow(body), header) {
-				in, afterHeader = true, true
-			}
-		case afterHeader:
-			afterHeader = false
-			if !tableLine || !isSeparator(body, len(header)) {
-				report(at, "table header is not followed by a %d-cell separator row", len(header))
-				in = false
-			}
-		case !tableLine:
-			in = false
-		default:
-			rows = append(rows, tableRow{at: at, line: body})
-		}
+) (int, []tableRow) {
+	start := slices.Index(lines, heading)
+	if start < 0 {
+		report(location{rel, 1}, "no %q heading", heading)
+		return 0, nil
 	}
-	return rows
+	i := start + 1
+	for i < len(lines) && !isTableLine(lines[i]) && !strings.HasPrefix(lines[i], "#") {
+		i++
+	}
+	if i == len(lines) || !isTableLine(lines[i]) {
+		report(location{rel, start + 1}, "no table under %q", heading)
+		return 0, nil
+	}
+	if !slices.Equal(splitRow(lines[i]), header) {
+		report(location{rel, i + 1}, "the first table under %q is not %q", heading, header)
+		return 0, nil
+	}
+	if i+1 == len(lines) || !isSeparator(lines[i+1], len(header)) {
+		report(
+			location{rel, i + 2},
+			"table header is not followed by a %d-cell separator row",
+			len(header),
+		)
+		return 0, nil
+	}
+	var rows []tableRow
+	for j := i + 2; j < len(lines) && isTableLine(lines[j]); j++ {
+		rows = append(rows, tableRow{at: location{rel, j + 1}, line: lines[j]})
+	}
+	return i + 1, rows
 }
 
 func isSeparator(line string, n int) bool {
@@ -184,7 +229,8 @@ func readPrefixes(
 	t.Helper()
 	prefixes := map[string]string{}
 	lines := readLines(t, root, architectureDoc)
-	for _, row := range tableRows(lines, architectureDoc, report, "Prefix", "Doc") {
+	_, rows := firstTable(lines, architectureDoc, prefixHeading, report, "Prefix", "Doc")
+	for _, row := range rows {
 		at, line := row.at, row.line
 		m := prefixRow.FindStringSubmatch(line)
 		if m == nil {
@@ -215,9 +261,15 @@ func (c *claims) readTable(
 	t *testing.T,
 	root, rel string,
 	report func(location, string, ...any),
-) {
+) int {
 	t.Helper()
-	for _, row := range tableRows(readLines(t, root, rel), rel, report, "ID", "Claim (EARS)", "Tests") {
+	header, rows := firstTable(
+		readLines(t, root, rel),
+		rel,
+		contractHeading,
+		report,
+		contractHeader...)
+	for _, row := range rows {
 		at, line := row.at, row.line
 		cells := splitRow(line)
 		if len(cells) != 3 {
@@ -247,6 +299,7 @@ func (c *claims) readTable(
 			}
 		}
 	}
+	return header
 }
 
 func splitRow(line string) []string {
