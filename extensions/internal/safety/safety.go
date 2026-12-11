@@ -1,5 +1,5 @@
 // Package safety loads `~/.config/stack/safety.toml`, the settings of the safety extensions
-// (docs/design/core-stages.md §4.6): the v10 `[safety]` keys as a top-level file, with their v10
+// (docs/design/guard.md): the former core `[safety]` keys as a top-level file, with their
 // defaults.
 package safety
 
@@ -34,7 +34,7 @@ var T3Secrets = path.Join("~", ".t3", "userdata", "secrets")
 // any configured list: Load appends it when the list does not name it.
 var JevKey = path.Join("~", ".config", "stack", "jev", "key")
 
-// Defaults returns the v10 `[safety]` defaults and the Jev key file. Each call returns fresh
+// Defaults returns the `[safety]` defaults and the Jev key file. Each call returns fresh
 // slices.
 func Defaults() Config {
 	return Config{

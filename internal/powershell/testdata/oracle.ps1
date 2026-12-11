@@ -1,5 +1,5 @@
 # Oracle for TestOracle (oracle_test.go). It parses every corpus case with this engine's own parser
-# and reports each CommandAst with the position class of powershell-guard section 3 ('plain' when
+# and reports each CommandAst with the position class of powershell-guard.md Statements ('plain' when
 # every enclosing construct is one the recognizer walks, else 'opaque:<why>'), decided from the
 # engine's AST and static parameter binding, never from the Go recognizer. It also parses the
 # static script of each Invoke-Expression and pwsh -Command it finds, resolves command names, reads
@@ -68,7 +68,7 @@ function Resolve-Name([string] $n) {
     $r
 }
 
-# blockSets are, per cmdlet whose blocks section 3 walks, the parameter set that runs them (from
+# blockSets are, per cmdlet whose blocks Statements walks, the parameter set that runs them (from
 # this engine's metadata) and the parameters whose block is walked.
 $blockSets = @{}
 foreach ($s in @(
@@ -80,7 +80,7 @@ foreach ($s in @(
     $blockSets[$s.cmdlet] = @{ params = @($ps[0].Parameters | ForEach-Object { $_.Name }); walk = $s.walk }
 }
 
-# Test-WalkedBlock returns $null when the binding cannot be rebuilt. It reports whether section 3
+# Test-WalkedBlock returns $null when the binding cannot be rebuilt. It reports whether Statements
 # walks $block, an argument of $cmd: the cmdlet runs
 # blocks, the engine binds every argument within the parameter set that runs them, and $block is
 # bound to a walked parameter (the first positional block binds to the first of them).
@@ -131,7 +131,7 @@ function Test-WalkedBlock($cmd, $block) {
     $false
 }
 
-# Get-Context returns 'plain' when every construct around $cmd is one section 3 walks, else
+# Get-Context returns 'plain' when every construct around $cmd is one Statements walks, else
 # 'opaque:<why>', or 'unknown:<why>' when the position cannot be decided.
 function Get-Context($cmd) {
     $child = $cmd

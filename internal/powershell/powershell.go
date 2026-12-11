@@ -1,6 +1,6 @@
 // Package powershell recognizes the commands a PowerShell tool command statically runs.
 //
-// It is a bounded recognizer, not a PowerShell parser (docs/design/powershell-guard.md §3): it
+// It is a bounded recognizer, not a PowerShell parser (docs/design/powershell-guard.md): it
 // tokenizes as PowerShell does (quotes, here-strings, comments, backtick escapes, redirections) and
 // returns calls only for a finite list of command positions: a statement's first bareword, the
 // target of `&` and `.`, the pipeline after `return`, `throw` and `exit`, the first token of each

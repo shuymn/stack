@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// TestCheck covers C13: the CLI mode keeps the `stack check public` table, its stderr and its exit
+// TestCheck covers PUB-4: the CLI mode keeps the `stack check public` table, its stderr and its exit
 // codes, with private terms named by safety.toml.
 func TestCheck(t *testing.T) {
 	hit := local("home", "bob")
@@ -148,7 +148,7 @@ func TestCheckInheritsNoGitVars(t *testing.T) {
 }
 
 // TestUsage checks the top-level usage, which names the stack-public invocation; `check`'s own
-// usage is the v10 core command's.
+// usage is the former core command's.
 func TestUsage(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"-h"}, {"help"}} {
 		if r := runMain(t, "", "", args...); r.code != exitOK ||

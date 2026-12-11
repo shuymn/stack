@@ -38,7 +38,7 @@ func osName(os powershell.OS) string {
 	return "unix"
 }
 
-// TestRawMergePowerShell is C2 of docs/design/powershell-guard.md §7.2.
+// TestRawMergePowerShell is PS-2 of docs/design/powershell-guard.md.
 func TestRawMergePowerShell(t *testing.T) {
 	f := newFixture(t)
 	mutation := `mutation { mergePullRequest(input: {pullRequestId: "x"}) { clientMutationId } }`
@@ -230,7 +230,7 @@ func TestRawMergePowerShellCurrentDrive(t *testing.T) {
 	wantDeny(t, rooted, d, ok)
 }
 
-// TestPowerShellFailOpen is C6 for the core hook, through hook stdout.
+// TestPowerShellFailOpen is PS-6 for the core hook, through hook stdout.
 func TestPowerShellFailOpen(t *testing.T) {
 	cwd, home := t.TempDir(), t.TempDir()
 	run := func(input string) string {

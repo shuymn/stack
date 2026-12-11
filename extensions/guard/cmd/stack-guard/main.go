@@ -1,5 +1,5 @@
 // Command stack-guard is the bundled Claude Code PreToolUse hook of the safety rules
-// (docs/design/core-stages.md §4.5), run as `stack-guard hook claude pre-tool-use`.
+// (docs/design/guard.md), run as `stack-guard hook claude pre-tool-use`.
 package main
 
 import (

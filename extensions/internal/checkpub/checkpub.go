@@ -1,4 +1,4 @@
-// Package checkpub implements the scan of stack-public, moved from the v10 core's
+// Package checkpub implements the scan of stack-public, moved from the former core command
 // `stack check public`: it scans what a push or a PR would publish for local paths and private terms.
 //
 // For each commit of a `<base>..<head>` range it scans the message, the destination paths and the

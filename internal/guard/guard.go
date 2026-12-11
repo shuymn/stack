@@ -1,6 +1,6 @@
 // Package guard decides a Claude Code PreToolUse payload: it denies a raw merge, which would skip
-// `stack pr merge` and its merged stage, and allows everything else (docs/design/core-stages.md
-// §4.5). The other hard-boundary rules live in the stack-guard hook (extensions/guard).
+// `stack pr merge` and its merged stage, and allows everything else (docs/design/guard.md). The
+// other hard-boundary rules live in the stack-guard hook (extensions/guard).
 package guard
 
 import (
@@ -71,7 +71,7 @@ func decideBash(command, cwd string, depth int, opts Options) (Decision, bool) {
 	return rawMerge(calls, opts)
 }
 
-// decidePowerShell judges the gh calls the recognizer finds (docs/design/powershell-guard.md §4.1),
+// decidePowerShell judges the gh calls the recognizer finds (docs/design/powershell-guard.md),
 // then each nested Bash script through the Bash path at the depth it runs at. A command that fails
 // to lex yields no calls.
 func decidePowerShell(command, cwd string, opts Options) (Decision, bool) {
