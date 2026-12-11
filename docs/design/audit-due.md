@@ -118,6 +118,16 @@ when it is started) is specified in `shuymn/dotfiles`, in the hiden skill and `a
 | Two merges on one kit at the same time can show a due line one merge late or twice | the line is advisory, and one orchestrator per kit merges one PR at a time |
 | A line lost after the reset was written (stage deadline, closed stdout, a rejected response) is not shown again | the count restarts; while merges are processed one at a time, each state write succeeds, core accepts each response and the output is written, the next due line comes at most K merges later |
 
+## Manual check for AUD-6
+
+Run it when kit-root resolution or the `merged` request changes: with `stack-audit-due`
+installed and selected in `[stages].merged`, `[kit].root` set to a scratch dir, a fresh valid `STACK_SESSION_ID`
+that no live session uses, set for every command, and a test slug `demo` absent from the default root (the home
+`gh` is authenticated in may stay): run `stack kit open demo`, write `state.md`, then merge two scratch PRs with
+distinct merge OIDs and no state change.
+It passes when the second merge prints the line naming `demo`, `<scratch root>/demo/audit-due.json` holds the second
+OID, and the default root has no `demo`.
+
 ## Contract checks
 
 | ID | Claim (EARS) | Tests |
@@ -127,13 +137,5 @@ when it is started) is specified in `shuymn/dotfiles`, in the hiden skill and `a
 | AUD-3 | When a merge follows the previous counted merge with an unchanged kit state hash, `stack-audit-due` shall print one due line; the first merge of a kit shall not be due by this rule (with `K = 1` it is due by count, AUD-2). | `extensions/auditdue.TestStateUnchanged`, `extensions/auditdue.TestHash` (the hash input); not asserted: a retried merge whose kit state cannot be read, a `NORTH.md` or `state.md` created with the bytes `absent` |
 | AUD-4 | If a kit's state file is corrupt or unwritable, `stack-audit-due` shall answer `warn` with one finding for that kit and still process the other kits; when the fresh state can be written, a corrupt file shall be replaced and the finding shall say so. | `extensions/auditdue.TestErrors` |
 | AUD-5 | The context shall hold one due line `audit due (<reason>): run steward on kit <slug>` per due kit, in `kits` order. | `extensions/auditdue.TestK`, `extensions/auditdue.TestStateUnchanged` |
-| AUD-6 | When a due line appears after a live merge, its `<slug>` shall name the kit whose dir `<kit root>/<slug>`, under the `[kit].root` that merge loaded, the extension counted. | `extensions/auditdue.TestK` (the line names the slug of the `kits` entry counted); `internal/cli.TestPrMergeMergedStage` (a `pr merge` request carries the session's kits, under the default root); `internal/cli.TestRequestKits` (`stack run`, default root); `internal/cli.TestRelativeKitRoot` (a relative root, through `kit open` and the compact restore only); `manual` (below) for the contract itself: no automated test gives `pr merge` a custom root |
+| AUD-6 | When a due line appears after a live merge, its `<slug>` shall name the kit whose dir `<kit root>/<slug>`, under the `[kit].root` that merge loaded, the extension counted. | `extensions/auditdue.TestK` (the line names the slug of the `kits` entry counted); `internal/cli.TestPrMergeMergedStage` (a `pr merge` request carries the session's kits, under the default root); `internal/cli.TestRequestKits` (`stack run`, default root); `internal/cli.TestRelativeKitRoot` (a relative root, through `kit open` and the compact restore only); `manual` ([Manual check for AUD-6](#manual-check-for-aud-6)) for the contract itself: no automated test gives `pr merge` a custom root |
 | AUD-7 | `stack-audit-due` shall read one request from stdin and write one response to stdout. | `extensions/auditdue/cmd/stack-audit-due.TestRun` |
-
-**Manual check for AUD-6**, run when kit-root resolution or the `merged` request changes: with `stack-audit-due`
-installed and selected in `[stages].merged`, `[kit].root` set to a scratch dir, a fresh valid `STACK_SESSION_ID`
-that no live session uses, set for every command, and a test slug `demo` absent from the default root (the home
-`gh` is authenticated in may stay): run `stack kit open demo`, write `state.md`, then merge two scratch PRs with
-distinct merge OIDs and no state change.
-It passes when the second merge prints the line naming `demo`, `<scratch root>/demo/audit-due.json` holds the second
-OID, and the default root has no `demo`.
