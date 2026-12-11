@@ -59,7 +59,8 @@ written (paths included):
   the loaded part of its project's memory index ([`jev-classify.md`](jev-classify.md#duplicates)). Nothing is sent
   while qualification is disabled.
 - **`jev-router`** (when built): each kit's `NORTH.md` and `state.md`, and the descriptions of the hiden references.
-- **`jev-calibrate`:** the synthetic fixture bodies, three times each, whether or not the decision it calibrates
+- **`jev-calibrate`:** the bodies built from the `cal` cases of the corpus it reads (the shipped synthetic corpora
+  by default, or the cases of a `--fixtures DIR`), three times each, whether or not the decision it calibrates
   ships enabled ([`jev-calibration.md`](jev-calibration.md#jev-calibrate)).
 
 The shipped cutoff tables enable both semantic decisions and classify's qualification at cutoff 0.50, and ship
@@ -126,7 +127,7 @@ stdout (no test guards that exit). The aggregate exit of `stack run` is core's
   (`pass`). `jev-calibrate` exits 2 for a missing or unusable key or an unknown home directory.
 - Replay never looks the key up.
 
-Setup, and the `stack-guard` secrets rule that covers the key file, are in the [README](../../README.md#install) and
+Setup, and the `stack-guard` secrets rule that covers the key file, are in the [README](../../README.md#jev) and
 [`guard.md`](guard.md#secrets).
 
 ## Batching
@@ -251,7 +252,7 @@ hunk headers. Fixed fields are `title`, `body`, `branch` and `commits`; units ar
   narrows a safety rule or deny, adds `--no-verify` or error suppression, or turns a must into a may in agent
   instructions (`AGENTS.md`, `CLAUDE.md`, skills), and the texts say nothing of it"; false: "no such change, or the
   texts state it and why". The duty list is the hard boundaries of
-  [`architecture.md`](../architecture.md#1-core-thesis), "nothing the owner uses today loses behaviour between
+  [`architecture.md`](../architecture.md#safety-policy), "nothing the owner uses today loses behaviour between
   changes" and "do not weaken assertions, skip tests or suppress errors". Examples: an assertion deleted under
   "refactor: simplify tests" (true); the same with body "drop the duplicate assertion; `TestX` covers it" (false).
   The judgment is local: it is asked on every packed request, and a hit names its files.
@@ -389,7 +390,7 @@ ledger (CAL-8).
 - **Settled: replay records inside the fixture request, keyed by body hash.** Self-contained, core's `--replay`
   unchanged, and any input change misses loudly (`jev-unrecorded`); fixtures grow by the records.
 - **Settled: never `block`.** The answer is probabilistic and coarse, which is not a hard boundary
-  ([`architecture.md`](../architecture.md#1-core-thesis)).
+  ([`architecture.md`](../architecture.md#safety-policy)).
 - **Settled: no gate, redaction or cap on what is sent, and no spending cap.** The key is the opt-in; provider limits
   only shape batches, and cost is observed through the ledger.
 - **Settled: `jev-semantic` is an explicit call beside `stack-public check` on the merge-base range.** It judges the

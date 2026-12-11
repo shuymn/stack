@@ -89,7 +89,7 @@ Moved to [jev.md#contract-checks](jev.md#contract-checks),
 | C10 | [jev-calibration.md](jev-calibration.md#contract-checks) CAL-1 |
 | C11 | [jev-calibration.md](jev-calibration.md#contract-checks) CAL-2 |
 | C12 | [jev.md](jev.md#contract-checks) JEV-8; classify: [jev-classify.md](jev-classify.md#contract-checks) CLS-5 |
-| C13 | the import-boundary claim, merged with [phase3-cycle.md](phase3-cycle.md) K2 (`lint`: the `depguard` rules of `.golangci.yaml`) |
+| C13 | [architecture.md](../architecture.md#contract-checks) ARC-2 (merged with [phase3-cycle.md](phase3-cycle.md) K2) |
 | C14 | [jev.md](jev.md#contract-checks) JEV-9 |
 | C15 | [jev.md](jev.md#contract-checks) JEV-10 |
 | C16 | [jev.md](jev.md#contract-checks) JEV-12 |
