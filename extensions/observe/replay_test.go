@@ -53,7 +53,7 @@ func TestRecordedDecision(t *testing.T) {
 
 	for _, tc := range []struct{ tool, text, want string }{
 		{"Bash", "PreToolUse:Bash hook error: [stack hook claude pre-tool-use]: stack guard (rmroot): rm", "deny:rmroot"},
-		// stack-guard's reasons (v11) name the same rules as the core hook's did (v10).
+		// stack-guard's reasons name the same rules as the core hook's did in older stack builds.
 		{"Bash", "PreToolUse:Bash hook error: stack-guard (secrets): x", "deny:secrets"},
 		{"Read", "PreToolUse:Read hook error: [stack-guard hook claude pre-tool-use]: stack-guard (secrets): x", "deny:secrets"},
 		{"Bash", "PreToolUse:Bash hook error: stack-guard (Secrets): x", decOtherDeny},
@@ -293,7 +293,7 @@ func TestReplay(t *testing.T) {
 	})
 }
 
-// TestReplayHooks covers the replay through both installed hooks (core-stages.md §4.5, §4.10).
+// TestReplayHooks covers the replay through both installed hooks (guard.md, core-stages.md §4.10).
 func TestReplayHooks(t *testing.T) {
 	t.Parallel()
 	t.Run("both hooks: v10 and v11 reasons name the same rule", func(t *testing.T) {
@@ -301,7 +301,7 @@ func TestReplayHooks(t *testing.T) {
 		f := newFixture(t)
 		f.calls(
 			"r",
-			// v10: the core hook made the secrets deny; v11 stack-guard makes it.
+			// Older stack builds: the core hook made the secrets deny; stack-guard makes it now.
 			bashCall(hourAgo, f.cwd, cmd("b"), guardDenySecrets),
 			bashCall(hourAgo, f.cwd, cmd("g"), guardDenySecretsV11),
 		)
@@ -589,7 +589,7 @@ func TestReplayRealHook(t *testing.T) {
 		t.Parallel()
 		f := setup(t)
 		resp, l := f.run()
-		// Compared: the three recorded v10 `stack guard (secrets)` denies, which stack-guard makes
+		// Compared: the three recorded older-build `stack guard (secrets)` denies, which stack-guard makes
 		// now (unchanged, one also denied by raw-merge), the no-deny ls (unchanged) and the gh
 		// call (raw-merge, new).
 		check(
@@ -654,7 +654,7 @@ func psReplayTranscript(f *fixture) {
 }
 
 // TestReplayRealHookPowerShell replays PowerShell tool calls through both built hooks, as Bash
-// calls are (powershell-guard C9).
+// calls are (powershell-guard.md PS-11).
 func TestReplayRealHookPowerShell(t *testing.T) {
 	t.Parallel()
 	needBuilt(t)

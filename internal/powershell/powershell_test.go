@@ -61,7 +61,7 @@ func find(t *testing.T, r Result, name string) Call {
 
 type calls = [][]string
 
-// parseTests are the C1 cases of powershell-guard §7.2: the exact argv of every call per form.
+// parseTests are the PS-1 cases of powershell-guard.md: the exact argv of every call per form.
 var parseTests = []struct {
 	name string
 	cmd  string
@@ -595,7 +595,7 @@ var parseTests = []struct {
 		Unix,
 		calls{{"iex", "gh pr merge 7"}, {"gh", "pr", "merge", "7"}},
 	},
-	// A parameter default of an invoked block is opaque (phase2-core §6), though pwsh evaluates it.
+	// A parameter default of an invoked block is opaque (powershell-guard.md), though pwsh evaluates it.
 	{"parameter default", `& { param($x=$(gh pr merge 7)) $x }`, Unix, calls{}},
 	{
 		"verbatim smart double quotes",
@@ -667,7 +667,7 @@ func TestParseCommaGroups(t *testing.T) {
 	}
 }
 
-// kindTests are the command kinds of §3 "Command kind".
+// kindTests are the command kinds of powershell-guard.md "Command kind".
 var kindTests = []struct {
 	cmd  string
 	os   OS

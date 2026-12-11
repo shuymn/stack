@@ -36,7 +36,7 @@ func outboundRequest(repo, rng, title, body, branch string) string {
 	return string(data)
 }
 
-// TestStage covers C14: a hit in the range, the title, the body or the branch blocks with one hit
+// TestStage covers PUB-5: a hit in the range, the title, the body or the branch blocks with one hit
 // line and one finding per hit; its own errors block; an empty range scans the texts only; outside
 // outbound it passes silently.
 func TestStage(t *testing.T) {
@@ -150,7 +150,7 @@ func largeRange(t *testing.T) (*gittest.Repo, int) {
 	return r, n
 }
 
-// TestStageLarge covers C14's cap: a range whose distinct hits make over 1 MiB of diagnostics gets
+// TestStageLarge covers PUB-5's cap: a range whose distinct hits make over 1 MiB of diagnostics gets
 // a valid block under 512 KiB, its hits in scan order and the `N more hits` trailer; the real
 // `stack run outbound --ext public` exits 1 on it, and `stack-public check` prints every hit.
 func TestStageLarge(t *testing.T) {

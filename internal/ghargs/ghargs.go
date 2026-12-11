@@ -1,7 +1,7 @@
 // Package ghargs models how gh parses the argv of the commands the guard inspects: the command path
 // with its built-in aliases, the persistent -R/--repo and --help flags, and each command's flags as
 // declared in gh GhVersion, parsed with spf13/pflag (gh's own parser, via cobra). It reports the
-// published inputs of a call (§4.3 of docs/design/phase2-core.md) and what the raw-merge rule needs.
+// published inputs of a call (docs/design/guard.md) and what the raw-merge rule needs.
 package ghargs
 
 import (

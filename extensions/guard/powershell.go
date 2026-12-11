@@ -16,7 +16,7 @@ const secretsAdvicePowerShell = "Commands must not show a secret file. No PowerS
 // windowsHost is the Options.OS of a Windows host; any other value is a Unix one.
 const windowsHost = powershell.Windows
 
-// decidePowerShell judges a PowerShell command (docs/design/powershell-guard.md §4): secrets over
+// decidePowerShell judges a PowerShell command (docs/design/powershell-guard.md): secrets over
 // the whole text, then gh-publish and rmroot over the recognizer's calls, then each nested Bash
 // script through the Bash path at the depth it runs at. A command the recognizer cannot lex yields
 // no calls, so only secrets judges it.
@@ -58,7 +58,7 @@ func powerShellResolver(os powershell.OS) resolver {
 }
 
 // secretsPowerShell denies a command whose text mentions a secret anywhere: there is no handoff
-// form (powershell-guard §5). On Windows case is folded and a run of separators is one: the text
+// form (powershell-guard.md). On Windows case is folded and a run of separators is one: the text
 // and each entry are collapsed once, so a match cannot start inside a run and the scan is linear in
 // the text. Only an entry's text is used; no path is resolved.
 func secretsPowerShell(command string, opts Options) (Decision, bool) {
@@ -86,7 +86,7 @@ func secretsPowerShell(command string, opts Options) (Decision, bool) {
 
 // rmRootPowerShell denies a recursive `Remove-Item` (name or alias) of the home directory, a drive
 // root or an existing `.git` directory, and a native `rm` the Bash rule would deny
-// (powershell-guard §4.4).
+// (powershell-guard.md).
 func rmRootPowerShell(calls []powershell.Call, cwd string, opts Options) (Decision, bool) {
 	windows := opts.OS == windowsHost
 	var declared drives // drives exist only on Windows
@@ -278,7 +278,7 @@ func removeItemTarget(
 
 // literalTildeOpaque reports a `-LiteralPath` value whose `~` expansion is unmeasured, so it is not
 // judged. On Windows only `~` followed by nothing but separators and `.` components (`~\`, `~\.`,
-// `~/./`) was measured to name home (5.1 and 7.7, powershell-guard §4.4), so every other value starting with `~` is
+// `~/./`) was measured to name home (5.1 and 7.7, powershell-guard.md), so every other value starting with `~` is
 // opaque; elsewhere nothing was measured, so the home forms
 // `~`, `~/…` and `~\…` are opaque and `~user` is a literal name.
 func literalTildeOpaque(p string, windows bool) bool {

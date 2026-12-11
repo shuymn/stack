@@ -26,7 +26,7 @@ const (
 // TestGolden runs each testdata/<name>.json PreToolUse payload through the built stack-guard and
 // compares its stdout with testdata/<name>.golden (empty for allow) and its exit code with 0. Files
 // under testdata/<name>.files/ are copied into the payload's cwd first. Each deny's reason names its
-// rule. The core binary, which keeps only the raw-merge rule (docs/design/core-stages.md §4.5),
+// rule. The core binary, which keeps only the raw-merge rule (docs/design/guard.md),
 // answers none of them.
 func TestGolden(t *testing.T) {
 	payloads, err := filepath.Glob(filepath.Join("testdata", "*.json"))

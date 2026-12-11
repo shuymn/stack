@@ -10,7 +10,7 @@ import (
 	"github.com/shuymn/stack/extensions/internal/safety"
 )
 
-// TestBinary is C16: the built stack-guard decides the four moved rules as the core hook does,
+// TestBinary is GRD-8: the built stack-guard decides the four moved rules as the core hook does,
 // with its own reason prefix.
 func TestBinary(t *testing.T) {
 	needBuilt(t)
@@ -152,7 +152,7 @@ func TestBinary(t *testing.T) {
 		}
 	})
 
-	// Both hooks run on a matching call (core-stages §4.5): an input matching raw-merge and secrets
+	// Both hooks run on a matching call (guard.md): an input matching raw-merge and secrets
 	// is denied by each, stack-guard for secrets and core for raw-merge; a raw merge alone is denied
 	// by core only.
 	t.Run("two hooks", func(t *testing.T) {
@@ -173,7 +173,7 @@ func TestBinary(t *testing.T) {
 	})
 }
 
-// TestSafetyConfig is C17: while safety.toml is absent or invalid, the v10 defaults apply.
+// TestSafetyConfig is GRD-9: while safety.toml is absent or invalid, the defaults apply.
 func TestSafetyConfig(t *testing.T) {
 	read := func(cwd, p string) string {
 		return payload(t, cwd, "Read", map[string]any{"file_path": p})

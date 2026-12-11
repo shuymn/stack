@@ -35,7 +35,7 @@ type payload struct {
 // decMissing is the decision of a hook that is not installed.
 const decMissing = "missing"
 
-// coreRules are the rules the core hook holds since v11 (docs/design/core-stages.md §4.5); every
+// coreRules are the rules the core hook holds (docs/design/guard.md); every
 // other rule is stack-guard's.
 var coreRules = map[string]bool{"raw-merge": true}
 
@@ -45,9 +45,9 @@ var errChanged = errors.New("the transcript line changed")
 var hookArgs = []string{"hook", "claude", "pre-tool-use"}
 
 // replay pipes each recorded guard-wired call to both installed hooks, `stack hook claude
-// pre-tool-use` and `stack-guard hook claude pre-tool-use` (docs/design/core-stages.md §4.5,
-// §4.10), and compares their decisions with the one recorded in the transcript (design §3.3
-// replay). Without stack-guard on PATH the calls replay through stack only and a warn finding
+// pre-tool-use` and `stack-guard hook claude pre-tool-use` (docs/design/guard.md,
+// docs/design/core-stages.md §4.10), and compares their decisions with the one recorded in the
+// transcript (design §3.3 replay). Without stack-guard on PATH the calls replay through stack only and a warn finding
 // names it (judge).
 func (s *state) replay(st *Source) error {
 	stack, err := s.o.LookPath("stack")

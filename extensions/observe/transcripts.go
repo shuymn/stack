@@ -31,7 +31,7 @@ var (
 )
 
 // wiredTools are the tools the PreToolUse hooks are wired for: the union of the matchers of `stack
-// hook claude pre-tool-use` (phase2-core.md §4.3) and `stack-guard` (core-stages.md §4.5).
+// hook claude pre-tool-use` and `stack-guard` (guard.md).
 var wiredTools = map[string]bool{
 	"Bash":                 true,
 	"PowerShell":           true,
@@ -646,9 +646,9 @@ func recordedDecision(tool, text string, isError bool, r record) string {
 	return decOtherDeny
 }
 
-// guardPrefixes start the deny reasons of the core hook (`stack guard (<rule>): `, every rule until
-// v11, raw-merge since) and of stack-guard (`stack-guard (<rule>): `, core-stages.md §4.5). A rule
-// is the same whichever hook named it, so a v10 `stack guard (secrets)` deny replayed as
+// guardPrefixes start the deny reasons of the core hook (`stack guard (<rule>): `, every rule in
+// older stack builds, raw-merge now) and of stack-guard (`stack-guard (<rule>): `, guard.md). A rule
+// is the same whichever hook named it, so an older build's `stack guard (secrets)` deny replayed as
 // `stack-guard (secrets)` is unchanged.
 var guardPrefixes = []string{"stack guard (", "stack-guard ("}
 

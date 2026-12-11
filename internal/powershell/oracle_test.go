@@ -26,9 +26,9 @@ import (
 	"github.com/shuymn/stack/internal/shell"
 )
 
-// The oracle of powershell-guard §3 (C11): the installed PowerShell engines (5.1 and 7 on
+// The oracle of powershell-guard.md (PS-10): the installed PowerShell engines (5.1 and 7 on
 // Windows, 7 elsewhere) parse the declared corpus (testdata/oracle_cases.json) with their own
-// parser (testdata/oracle.ps1), which classifies each command's position by §3 from the engine's
+// parser (testdata/oracle.ps1), which classifies each command's position by the Recognizer from the engine's
 // AST and static parameter binding and parses the static scripts of Invoke-Expression and
 // pwsh -Command. Each case declares what the engine finds: the command names at supported
 // positions, the names in opaque positions, the names from nested scripts and the engines that
@@ -92,16 +92,16 @@ const oracleTimeout = 2 * time.Minute
 // declared is one corpus case and what the engines yield for it. Names are sorted multisets.
 type declared struct {
 	Cmd string `json:"cmd"`
-	// Calls are the static command names the engine finds at §3 positions.
+	// Calls are the static command names the engine finds at Recognizer positions.
 	Calls []string `json:"calls"`
 	// Skipped are the static names the engine finds in opaque positions.
 	Skipped []string `json:"skipped,omitempty"`
-	// Nested are the static names at §3 positions of the nested PowerShell scripts.
+	// Nested are the static names at Recognizer positions of the nested PowerShell scripts.
 	Nested []string `json:"nested,omitempty"`
 	// Rejects are the engines ("5.1", "7") that fail to parse the script.
 	Rejects []string `json:"rejects,omitempty"`
 	// DynamicUnix lists argument values the engine parses as static that Parse treats as dynamic
-	// on non-Windows hosts by design: an unquoted wildcard, which pwsh globs there (§3 Words).
+	// on non-Windows hosts by design: an unquoted wildcard, which pwsh globs there (Recognizer, Words).
 	// Written by hand; the writer keeps it.
 	DynamicUnix []string `json:"dynamicUnix,omitempty"`
 }
@@ -137,7 +137,7 @@ type (
 		Commands []oCmd    `json:"commands"`
 		Nested   []oNested `json:"nested"`
 	}
-	// oNested is a command of a nested script: at a §3 position (ctx "plain"), or one whose
+	// oNested is a command of a nested script: at a Recognizer position (ctx "plain"), or one whose
 	// position cannot be decided ("unknown:<why>").
 	oNested struct {
 		Name     *string `json:"name"`
@@ -211,7 +211,7 @@ func (v Verdict) String() string {
 }
 
 // documentedParseErrors are corpus commands the engine rejects while the recognizer returns calls:
-// the recognizer does not detect every syntax error (§3), so it may judge a script that pwsh
+// the recognizer does not detect every syntax error (Recognizer), so it may judge a script that pwsh
 // refuses to run, which only over-judges a command that runs nothing. The engine's error-recovered
 // AST is still compared.
 var documentedParseErrors = map[string]string{
@@ -659,7 +659,7 @@ func tailWants(tail string, k Kind) []want {
 }
 
 // joinedWants is the argv of an element after a quoted `--%`: a static value split at spaces, or
-// false for one the engines pass differently (§3: a value holding `"`, `,`, a tab or a line
+// false for one the engines pass differently (Ambiguous region: a value holding `"`, `,`, a tab or a line
 // break, a `%NAME%`, an empty value, a parameter token, an array, any computed element, and another
 // `--%`), from which on nothing is compared.
 func joinedWants(e oElem) ([]want, bool) {
@@ -733,10 +733,10 @@ func compareArgv(c Call, els []oElem, dynamic []string) ([]string, []string) {
 
 // compareStub compares ShellCall's static words with the argv the stub received. A word ShellCall
 // marks as a home `~` (Tilde) is not compared, since the host's expansion depends on the engine
-// version (powershell-guard §3 Words); a literal `~user` or `~foo/.git` is. Under legacy argument
+// version (powershell-guard.md Home `~` words); a literal `~user` or `~foo/.git` is. Under legacy argument
 // passing (Windows PowerShell 5.1, or `$PSNativeCommandArgumentPassing = 'Legacy'`) a word holding
-// `"` reaches the program split or unquoted: documented in phase2-core §6, so such a call is
-// noted, not compared. An ambiguous word (§3, after a quoted `--%`) is engine-dependent by design
+// `"` reaches the program split or unquoted: documented in powershell-guard.md Not judged, so such a call is
+// noted, not compared. An ambiguous word (Ambiguous region, after a quoted `--%`) is engine-dependent by design
 // and compared like a dynamic one: not at all.
 func compareStub(c Call, got []string, legacy bool, st *stats) ([]string, []string) {
 	var fails, notes []string
@@ -788,7 +788,7 @@ func shellTexts(ws []shell.Word) []string {
 	return out
 }
 
-// sourceCorpus returns the §7.2 commands: the controls, C1 from this package's tables and C2–C5
+// sourceCorpus returns the PS contract-check commands: the controls, PS-1 from this package's tables and PS-2–PS-5
 // from the command lists of the guard tests.
 func sourceCorpus(t *testing.T) []string {
 	t.Helper()
@@ -1374,7 +1374,7 @@ func readDeclared(t *testing.T) []declared {
 	return ds
 }
 
-// TestOracle is C11 of powershell-guard §7.2: the recognizer against the installed PowerShell
+// TestOracle is PS-10 of powershell-guard.md: the recognizer against the installed PowerShell
 // engines. An engine that is missing, fails, times out or yields incomplete evidence makes the
 // test fail as inconclusive.
 func TestOracle(t *testing.T) {
@@ -1595,7 +1595,7 @@ func toJSON(d declared) string {
 	return string(b)
 }
 
-// checkHost checks the alias table of §4 and the binding tables against the engine's metadata,
+// checkHost checks the alias table of Matching per rule and the binding tables against the engine's metadata,
 // and the `-p` ambiguity of Remove-Item.
 func checkHost(t *testing.T, o *oracleOut) {
 	t.Helper()

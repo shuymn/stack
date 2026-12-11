@@ -71,7 +71,7 @@ func (f *fixture) check(c psCases) {
 	}
 }
 
-// TestSecretsPowerShell is C3 of docs/design/powershell-guard.md §7.2.
+// TestSecretsPowerShell is PS-3 of docs/design/powershell-guard.md.
 func TestSecretsPowerShell(t *testing.T) {
 	f := newFixture(t)
 	entries := []string{"~/.config/app/token", ".dev.vars", "/srv/keys/prod"}
@@ -145,7 +145,7 @@ func TestSecretsPowerShellSeparatorRuns(t *testing.T) {
 	}
 }
 
-// TestGhPublishPowerShell is C4. Every hit is a path publictext recognizes, built at run time.
+// TestGhPublishPowerShell is PS-4. Every hit is a path publictext recognizes, built at run time.
 func TestGhPublishPowerShell(t *testing.T) {
 	f := newFixture(t)
 	lp := localPath()
@@ -248,7 +248,7 @@ func TestGhPublishPowerShell(t *testing.T) {
 	}
 }
 
-// TestRmRootPowerShell is C5.
+// TestRmRootPowerShell is PS-5.
 func TestRmRootPowerShell(t *testing.T) {
 	f := newFixture(t)
 	if err := os.MkdirAll(filepath.Join(f.cwd, ".git", "hooks"), 0o700); err != nil {
@@ -594,7 +594,7 @@ func TestRmRootPowerShellGitSymlink(t *testing.T) {
 	}
 }
 
-// TestPowerShellFailOpen is C6 for stack-guard, through hook stdout.
+// TestPowerShellFailOpen is PS-6 for stack-guard, through hook stdout.
 func TestPowerShellFailOpen(t *testing.T) {
 	f := newFixture(t)
 	for _, input := range []any{

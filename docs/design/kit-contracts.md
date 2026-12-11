@@ -6,7 +6,7 @@ The ownership rule and the artifact index moved to
 ## 1. Where the contracts live
 
 Each contract is stated once, in the section that designed its code, beside its EARS claims and tests;
-[kits.md](kits.md#artifacts-and-owners) lists them, as `powershell-guard.md` §8 lists its own.
+[kits.md](kits.md#artifacts-and-owners) lists them.
 
 ## 2. Where each contract is stated
 

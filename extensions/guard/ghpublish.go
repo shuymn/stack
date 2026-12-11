@@ -7,7 +7,7 @@ import (
 
 const publishAdvice = "Use repository-relative paths or leave the path out."
 
-// ghPublish denies a gh call whose published inputs (§4.3 table) contain a local path. Body files
+// ghPublish denies a gh call whose published inputs (guard.md table) contain a local path. Body files
 // and stdin are read; an input that is not statically known is skipped. After a parse error the
 // words from the failing one on are scanned as text.
 func ghPublish(calls []ghCall, opts Options) (Decision, bool) {

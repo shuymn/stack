@@ -55,7 +55,7 @@ previous `last.json`. `stack run` exits 1 on `block` only at
   use up the deadline.
 - `merged` fires on every merge `stack pr merge` verifies, except after a cancel (the owner asked to stop; the merge
   result stands). The raw-merge deny makes `stack pr merge` the only merge path an agent session has within the
-  guard's static scope ([`phase2-core.md` §0.4, §6](phase2-core.md#0-principles)). Merges outside it (the GitHub
+  guard's static scope ([`guard.md`](guard.md#static-scope)). Merges outside it (the GitHub
   UI, another machine, a `gh` alias) do not fire `merged`; that is accepted, as the stage observes the agent's own
   work.
 - `outbound` fires where its callers run it; the core guarantees the `pr merge` call site only, and there only when
@@ -65,7 +65,7 @@ previous `last.json`. `stack run` exits 1 on `block` only at
 
 **Tool use is not a stage.** Claude Code's `PreToolUse` hook list already orders, filters (matchers) and combines
 (any deny wins) tool-use gates, and `stack-guard` is one entry in it; the core does not duplicate that
-([`core-stages.md` §4.5, §8.1](core-stages.md#45-stack-guard-bundled-hook)).
+([`guard.md`](guard.md#decisions)).
 
 ## Selection and discovery
 

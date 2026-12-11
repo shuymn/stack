@@ -1,4 +1,4 @@
-// Command stack-public is the public check extension (docs/design/core-stages.md §4.4): with no
+// Command stack-public is the public check extension (docs/design/public-check.md): with no
 // arguments it answers one outbound request of the extension protocol; `stack-public check
 // <base>..<head> [--title-file F] [--body-file F] [--branch B]` is its CLI mode.
 package main

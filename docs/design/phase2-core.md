@@ -8,8 +8,8 @@ is a follow-up in `shuymn/dotfiles` (§7).
 Legacy sources are cited by their deployed path (`~/.claude/...`, deployed from `shuymn/dotfiles:home/dot_claude/`,
 byte-identical today) and `dotfiles:scripts/kaizen/public-check`.
 
-`docs/design/core-stages.md` (architecture v11) supersedes parts of this design; for the current core-stage and
-guard rules see its §4.10 (what it overrides here).
+`docs/design/core-stages.md` (architecture v11) supersedes parts of this design; for the current core-stage rules
+see its §4.10 (what it overrides here), and for the guard rules [guard.md](guard.md).
 
 §4.1, §4.1.1, §4.2 and §4.2.1 are also the contract for programs and agents outside this repository that read kit files,
 `sessions/<id>.kits` or the restored text; `docs/design/kit-contracts.md` §2 indexes them.
@@ -20,10 +20,8 @@ guard rules see its §4.10 (what it overrides here).
 2. **Zero config, zero extensions.** Moved to [cli-config.md](cli-config.md).
 3. **Hard boundaries only.** Rules: secrets read, local paths in published text, merging other than through the
    checked-head path, catastrophic `rm` of `/`, home, a drive root or a `.git` directory (`docs/architecture.md` §1),
-   and the Pencil Generate rule (owner decision, §4.3). Nothing else is denied (`docs/architecture.md` §1).
-4. **Static scope, stated.** Shell rules judge what the parsed command statically shows. User `gh` aliases, `xargs`,
-   arbitrary scripts, interpreter code strings (`python -c`), variable expansions and dynamic pipes are outside it and
-   listed in §6 rather than guessed at. Where precision would need new machinery, the rule keeps legacy behaviour.
+   and the Pencil Generate rule (owner decision, [guard.md#pencil](guard.md#pencil)). Nothing else is denied (`docs/architecture.md` §1).
+4. **Static scope, stated.** Moved to [guard.md#static-scope](guard.md#static-scope).
 5. **One portable implementation.** No build-tagged Unix/Windows split in this repo except executable resolution
    ([cli-config.md#executables](cli-config.md#executables)), Git Bash path forms and the case-folding switch
    ([cli-config.md#paths](cli-config.md#paths)); file locking is delegated to `gofrs/flock` (§3).
@@ -45,7 +43,7 @@ internal/
   shell/              Bash command -> per-statement []Call (static argv words, bound heredoc/redirects, known cwd)
                       + handoff ranges, recursing into `bash -c` / `eval` literals and bash heredocs (mvdan.cc/sh, leaf)
   ghargs/             gh argv model: global flags, subcommand aliases, per-command flag table parsed with
-                      pflag; publish-input table (§4.3)                                       (spf13/pflag, leaf)
+                      pflag; publish-input table (guard.md#gh-publish)                        (spf13/pflag, leaf)
   publictext/         local-path matcher (POSIX + Windows) and private-term matcher           (stdlib, leaf)
   guard/              pre-tool-use decision: secrets.go, ghpublish.go, ghmerge.go (gqlparser), rmroot.go,
                       pencil.go (tdewolff/parse js)          (-> shell, ghargs, publictext, paths, config)
@@ -91,8 +89,7 @@ Path expansion, resolution and comparison moved to [cli-config.md#paths](cli-con
 
 Config parsing and `[handover]` order moved to [cli-config.md#configtoml](cli-config.md#configtoml).
 
-`[safety].deny_pencil_generate` is a default (`true`, owner decision): only an explicit `false` turns the Pencil
-rule off (§4.3). There is no toggle for the other rules.
+The `[safety]` defaults moved to [guard.md#safetytoml](guard.md#safetytoml).
 
 ### 2.2 Processes (`internal/proc`)
 
@@ -104,13 +101,9 @@ Moved to [cli-config.md#executables](cli-config.md#executables) and
 Hook input and output moved to
 [cli-config.md#hook-input-and-output](cli-config.md#hook-input-and-output).
 
-**Hook scope.** The shell rules apply to Claude Code's `Bash` and `PowerShell` tools. `PowerShell` commands are
-judged by raw-merge, secrets, gh-publish and rmroot through the bounded PowerShell recognizer of
-`docs/design/powershell-guard.md` (§3 there), not a PowerShell parser: a command outside its subset is skipped by the
-call-based rules, and a command it cannot lex is judged by secrets only. Without Git Bash the SessionStart hook
-receives no `CLAUDE_ENV_FILE`, so `STACK_SESSION_ID` is unset and `kit open` takes its unrecorded path
-([kits.md](kits.md#opening-and-closing-a-kit)).
-File-tool rules (`Read`, `Grep`, …) apply on every OS.
+Hook scope moved to [guard.md#two-hooks](guard.md#two-hooks),
+[powershell-guard.md#purpose-and-scope](powershell-guard.md#purpose-and-scope) and
+[compaction.md#session-identity-export](compaction.md#session-identity-export).
 
 ## 3. Library Choices
 
@@ -122,12 +115,12 @@ Git Bash path forms, the PowerShell subset).
 |---|---|---|---|
 | TOML | `github.com/BurntSushi/toml` | `pelletier/go-toml/v2` | Both TOML 1.0 and both report error positions (`ParseError`; Pelletier's `DecodeError.Position()`); BurntSushi also gives `MetaData.Keys()` in file order (exact-key unknown-key warnings and `[handover]` order) and `Primitive` per-key decoding, with no transitive deps. |
 | Bash command analysis | `mvdan.cc/sh/v3/syntax` | legacy regex splitting (`guard-agent-actions.py:53-66`) | The regex split breaks inside quotes and loses heredoc bodies. The `shfmt` AST gives calls, assignments, redirects, heredocs and `$(…)`. `Word.Lit()` returns only unquoted literals, so `shell` evaluates a word as static when it consists of `Lit`, `SglQuoted` and `DblQuoted` parts holding only literals; any expansion makes the word dynamic. Parsing follows bash's input unit: bash reads and executes a whole input line (with any heredoc bodies it opens) before reading the next, and a syntax error anywhere in a line stops that line from running. So the command is parsed whole; on a syntax error it is re-parsed up to the end of the last complete line before the error line (heredoc bodies attached), and only those statements are judged; the error line and later text are not judged as calls. A command bash rejects is first parsed again as zsh, the
-shell the Bash tool may run (§4.3). No regex fallback (it would restore the false positives). |
-| PowerShell command analysis | hand-written recognizer (`internal/powershell`) | pwsh's `Parser.ParseInput` in a child process; `mvdan.cc/sh` | Approved exception to the parser rule: PowerShell's parser exists only inside pwsh, a process start per hook call and a runtime dependency; bash parsing misreads backticks, `&` and script blocks. The recognizer tokenizes as PowerShell does, judges only listed command positions, fails open, and is checked against PowerShell 5.1 and 7 (powershell-guard §3). |
+shell the Bash tool may run ([guard.md#bash-command-analysis](guard.md#bash-command-analysis)). No regex fallback (it would restore the false positives). |
+| PowerShell command analysis | hand-written recognizer (`internal/powershell`) | pwsh's `Parser.ParseInput` in a child process; `mvdan.cc/sh` | Approved exception to the parser rule: PowerShell's parser exists only inside pwsh, a process start per hook call and a runtime dependency; bash parsing misreads backticks, `&` and script blocks. The recognizer tokenizes as PowerShell does, judges only listed command positions, fails open, and is checked against PowerShell 5.1 and 7 ([powershell-guard.md#decisions](powershell-guard.md#decisions)). |
 | `.kits` lock | `github.com/gofrs/flock` | hand-rolled `LockFileEx` / `flock(2)` behind build tags; `O_EXCL` lock file with stale reclaim | An OS lock is released when the process exits, so no time-based reclaim (which could break a live writer) is needed. flock wraps both OS calls behind one API with `TryLockContext`, is widely used, and keeps this repo free of build-tagged lock code; hand-rolling it would duplicate that for no gain. |
-| `gh` argv (`ghargs`) | `github.com/spf13/pflag` + hand-written flag table | hand-written pflag-like parser; importing `cli/cli/v2` commands | gh parses argv with cobra/pflag, so pflag matches it on combined shorthands, `-b=x`, `--name=<bool>`, a value flag taking a following `-x`, and `--`. `cli/cli/v2` pulls in ~170 modules and pins gh's flags to our version, not the installed gh. The table lists name, shorthand, bool/value and repeatability for every flag of the inspected subcommands as of gh v2.105.0 (§4.3). |
+| `gh` argv (`ghargs`) | `github.com/spf13/pflag` + hand-written flag table | hand-written pflag-like parser; importing `cli/cli/v2` commands | gh parses argv with cobra/pflag, so pflag matches it on combined shorthands, `-b=x`, `--name=<bool>`, a value flag taking a following `-x`, and `--`. `cli/cli/v2` pulls in ~170 modules and pins gh's flags to our version, not the installed gh. The table lists name, shorthand, bool/value and repeatability for every flag of the inspected subcommands as of gh v2.105.0 ([guard.md#gh-publish](guard.md#gh-publish)). |
 | GraphQL documents (raw merge) | `github.com/vektah/gqlparser/v2/parser`, no schema | hand-written lexer; `graph-gophers/graphql-go` (server, needs a schema); `graphql-go/graphql/language/parser` (standalone, no schema) | `ParseQuery` parses a document without a schema and keeps `Field.Alias` apart from `Field.Name`, with fragments and inline fragments, so block strings, escapes, comments and aliases are the spec parser's job. The compiled packages (`parser`, `lexer`, `ast`, `gqlerror`) import nothing outside the module. `graphql-go/graphql`'s parser would also fit (no schema, no deps) but its last release is from 2023, while gqlparser is released regularly and backs gqlgen. |
-| JavaScript (Pencil rule) | `github.com/tdewolff/parse/v2/js` | hand-written lexer; `dop251/goja/parser` (heavy deps); esbuild (not importable) | Telling a regex literal from division (`/"/; Generate()`) needs parser context a string/comment lexer lacks. `js.Parse` + `js.Walk` give call expressions, incl. inside nested templates; `js.Lexer` serves the best-effort parse-error fallback (§4.3). No runtime deps. |
+| JavaScript (Pencil rule) | `github.com/tdewolff/parse/v2/js` | hand-written lexer; `dop251/goja/parser` (heavy deps); esbuild (not importable) | Telling a regex literal from division (`/"/; Generate()`) needs parser context a string/comment lexer lacks. `js.Parse` + `js.Walk` give call expressions, incl. inside nested templates; `js.Lexer` serves the best-effort parse-error fallback ([guard.md#pencil](guard.md#pencil)). No runtime deps. |
 | CLI flags (`stack` itself) | stdlib `flag` + an interspersed-args helper | `spf13/pflag`, `spf13/cobra` | Seven commands, few flags; `stack pr merge 12 abc --squash` needs flags after positionals. The helper keeps a value flag's next token as its value even when it starts with `-` (`--body "--x"`) and treats every token after `--` as positional. Kept for now although `ghargs` brings in pflag, which handles both natively; replacing the helper with pflag is a separate refactor decided after PR 4. Cobra is too much for seven commands. |
 | JSON | stdlib `encoding/json` (+ `bufio` for JSONL) | `encoding/json/v2` | v1 is stable on the pinned toolchain; decode only the fields read, `tool_input` as `json.RawMessage`. |
 | Local paths in text (`publictext`) | hand-written, stdlib `regexp` (RE2) + `unicode` boundary checks | gitleaks/betterleaks rules, trufflehog (AGPL) | Secret scanners detect credentials and use home paths only as allowlists; no library detects home-directory paths. RE2 `\w` and `\b` are ASCII-only, so the token-start rule of public-check is checked on the preceding rune with `unicode.IsLetter/IsDigit` and `資料/home/demo` keeps passing as in Python (`public-check:32`). Parity vectors: `dotfiles:tests/test_kaizen_public_check.py`. |
@@ -164,71 +157,9 @@ Moved to [compaction.md#active-references](compaction.md#active-references).
 
 ### 4.3 `stack hook claude pre-tool-use`
 
-Stdin: PreToolUse payload. Reads config and, for gh publishes and GraphQL queries, the files the command names.
-Stdout: deny JSON or nothing. Rules are evaluated in table order; the first deny wins.
-
-**Shell calls.** `shell.Parse(cmd, cwd)` parses by bash input lines (§3): on a syntax error it keeps the statements of the
-complete lines before the error line, with their heredocs bound. The Bash tool runs the user's shell, so a command that
-bash rejects is parsed again with mvdan's zsh dialect (`syntax.LangZsh`) and judged as zsh would run it; the error-line
-cut applies only when both dialects fail. For each statement it returns each simple command
-with: argv0 after stripping `env` (and its assignments/flags), `command`, `nohup`, `time`, `mise exec --` and leading
-assignments; static or dynamic words, each static word marked when its leading `~` is unquoted; its stdin source (a
-bound heredoc or here-string, or a literal `< F`); and its known cwd. The known cwd starts as payload `cwd` and changes
-only across `cd X && …` with a static `X` (the rest of that `&&` chain runs only if `cd` succeeded); after
-`cd X; …`, `cd X || …` or any non-static `cd` it is unknown. It recurses into `bash|sh|zsh -c '<literal>'`,
-`eval '<literal>'`, a bash/sh/zsh call whose stdin is a literal heredoc, and `$(…)`/backticks, to depth 2. Quoted text
-and heredoc bodies of other commands never become calls (`guard-agent-actions.py:62-66`). `Parse` also returns the
-source ranges of **handoff substitutions**: a `$(…)` whose whole body is exactly one `cat F` or `< F` with a single
-static operand and no other redirect, and which is (part of) the value word of a variable assignment (`X="$(cat F)"`,
-`export X=…`, `env X=… cmd`) or of a flag (`--flag="$(cat F)"`, or the word right after a word starting with `-` other than `--`, before
-any `--`, as in `--token "$(cat F)"` or `-H "Bearer $(cat F)"`), determined from the AST. Calls whose argv0 is
-`echo`, `printf` or `cat` never get the flag-value form, so `echo -n "$(cat F)"` is not a handoff. Two stdin forms are
-handoffs too: the whole word of a here-string (`cmd <<< "$(cat F)"`), and an argument of an `echo`/`printf` without
-redirects whose output feeds a pipe (`printf '%s\n' "$(cat F)" | sudo -S …`); `echo`/`printf` writing to the terminal
-or a file is not. A quoted heredoc fed to `bash`/`sh`/`zsh` keeps the handoffs of its script; a script passed as a
-here-string (`bash <<< '…'`) does not, so a secret mentioned there is denied.
-
-| Rule | Tools | Decision |
-|---|---|---|
-| **secrets** | `Read` `file_path`, `NotebookRead` `notebook_path`/`file_path`, `Grep` `path` + `glob`, `Glob` `path` + `pattern`, `Bash`, `PowerShell` (powershell-guard §4.2) | Paths are `Resolve`d against payload `cwd`. Deny when a path is `Within` a `~` entry (`~/.config/app/token`), has a component equal to a bare entry (`.dev.vars`), or, for `Read`/`NotebookRead`, its `EvalSymlinks` target does. Glob components deny when they equal a bare entry or contain its literal text and `path.Match` it (`.dev.vars*` denies; `*`, `*.example` pass). A `Grep.glob` field is split as Claude Code splits it (whitespace and commas outside `{…}`); each pattern starting with `!` excludes files and is skipped, each other one is judged. A Glob/Grep pattern that mentions an entry's text, as the Bash rule below reads it, also denies (legacy parity). With an unknown home a `~` entry matches any path holding its home-relative components. **Bash** (legacy rule, `guard-agent-actions.py:33-34,94`): any mention of a secret entry in the command text denies — a `~` entry by its home-relative part (`.config/app/token`), a bare entry as a token (`.dev.vars`, not followed by a name rune, so `.dev.vars.example` passes), both on component boundaries with the case rule of [cli-config.md#paths](cli-config.md#paths) — in words, quotes, heredoc bodies and any unparsable tail alike, because even a "harmless" listing can print a value. The only exemption is the text inside handoff substitution ranges (`shell.Parse` above). Everything outside those ranges, including redirections and nested calls, is scanned as usual, so `X="$(cat .dev.vars)" cmd < .dev.vars` denies. |
-| **gh publish** | `Bash`, `PowerShell` (powershell-guard §4.3) | For each call whose argv0 basename is `gh`/`gh.exe`, `ghargs` parses global `-R/--repo`, resolves aliases, and collects the published inputs of the table below. Deny on a `publictext` local-path hit (`guard-agent-actions.py:69-90`). Body files are `Resolve`d against the call's known cwd and read whole without a size cap if they are regular files; unknown cwd, an unreadable file or anything else (a FIFO, a device, a directory: opening a FIFO would block) = that input skipped. Only the argument word naming a body file is excluded from scanning (it is not published, `guard-agent-actions.py:74-78`); any hit inside the file's content denies, even when it equals the file's own path. |
-| **raw merge** | `Bash`, `PowerShell` (powershell-guard §4.1) | Deny `gh pr merge` unless help is effectively shown or `--disable-auto` is effectively true. Deny `gh api` with effective method `PUT` whose endpoint, normalised as `gh` does (leading `/` stripped, so `/repos/…` and `repos/…` are one endpoint; an absolute URL's scheme, host and Enterprise `api/v3/` prefix and any query string are stripped too), is `repos/<o>/<r>/pulls/<n>/merge`. Deny `gh api graphql` whose query (inline or `@file`), parsed by `gqlparser`'s `parser.ParseQuery` without a schema, has a `mutation` operation whose selection set, following fragment spreads and inline fragments of the same document, selects a field whose name (not alias) is `mergePullRequest` or `enablePullRequestAutoMerge`. A query, a comment, a string or an alias that mentions the name passes. A query that `gqlparser` cannot parse is not judged (allowed). This is a local decision: the rule is a static guard against the agent's own mistakes, and that GitHub also rejects every document `gqlparser` rejects is assumed, not verified. `GH_REPO` does not change the decision. Reason names `stack pr merge <pr> <head-sha> [--merge\|--squash\|--rebase]`. |
-| **rmroot** | `Bash`, `PowerShell` (powershell-guard §4.4) | **Bash** (this cell; `PowerShell` follows powershell-guard §4.4 instead: `Remove-Item` binding, FileSystem-provider paths, and native `rm` with PowerShell's native-argument rules, no Git Bash forms): deny a call whose argv0 basename is `rm` with an effective recursive flag (`-r`, `-R`, `--recursive`, incl. combined shorthands such as `-rf`; option parsing stops at `--`, after which every word is an operand) when any static operand, `Resolve`d against the call's known cwd, is `/`, the user's home, a drive root, or an existing **directory** whose last component is `.git`. `~`/`~/` count only unquoted (`rm -rf '~'` removes a directory named `~` and passes). On Windows the literal `/` (Git Bash root) counts as a root, `/c`, `/c/` resolve to drive roots as in [cli-config.md#paths](cli-config.md#paths), as do `C:/` and quoted `'C:\'`. A linked worktree's `.git` file does not match, and a relative operand under an unknown cwd is not judged. No child paths (`.git/hooks`, `~/src`), globs (`/*`) or scripts. |
-| **pencil** | `mcp__pencil__execute` | Unless `deny_pencil_generate = false`: deny when the executed code contains a call expression whose callee name — an identifier, or the property of a member expression — starts with `generate`, case-insensitively (`Generate(…)`, `x.Generate(…)`, `generateImage(…)`). This keeps the legacy coverage (`\bgenerate\w*\s*\(` with `re.IGNORECASE`, `guard-agent-actions.py:42`) while judging only real calls; a user helper named `generate*` is denied as before, and the reason tells the agent to rename it. `input` is wrapped as `(async function(){\n…\n})` so top-level `return`/`await` parse, then parsed with `tdewolff/parse/v2/js` and walked, which reaches calls inside `${…}` of nested templates. So `Print("Generate()")`, `// Generate()` and `/x/.test(s)` pass and `Generate({…})` and `/"/; Generate()` deny. **Token fallback** (on a parse error, and for every `edits[].replace`): the same package's `js.Lexer` token stream; deny on an identifier token starting with `generate` (case-insensitive) followed by `(`, outside string, template and comment tokens. It is best-effort where `/` is ambiguous: `Lexer.Next` emits `/` as division and only the parser rescans it as a regex in expression context, so the fallback rescans with `Lexer.RegExp` only when the previous significant token cannot end an expression (start of input, an operator or opening punctuator, or a keyword such as `return`); after `)`, `]`, `}` or an identifier it stays division, and a regex there (`if (x) /Generate(a)/.test(s)`) is read as code and may deny. **`edits[].replace` coverage limit:** Pencil applies each `find`/`replace` to the failed snippet and reruns it, but the payload does not carry that snippet, so the patched code cannot be parsed; each `replace` is judged on its own with the token fallback. A replacement that closes an existing string, inserts a call and opens the next string (`"); Generate(x); ("`) lexes as string contents in isolation and passes, where the legacy raw-text regex denied it. `description`, `uri` and other tools are not inspected. Field names are those of the pencil MCP `execute` schema (`input`: JavaScript snippet; `edits`: `find`/`replace` patches). |
-
-**`ghargs` flag model.** Each inspected subcommand's argv is parsed with `spf13/pflag` (gh's own parser, via cobra)
-over a hand-written flag table listing every flag of that command (name, shorthand, bool or value, repeatable), so no
-known flag can swallow a value. The table models gh v2.105.0; PR 4 checks it against that version's flag
-declarations. Repeatable flags are registered as gh registers them (`gh api` `-f/--raw-field` and `-F/--field` are
-`StringArray`), and every value is scanned, so a clean second `-f` cannot hide a local path in the first. Semantics:
-`--name=value`; `--name value` only for value flags; combined shorthands (`-sd`, where a value flag letter takes the
-rest or the next token); booleans accept `--name=<bool>` with `strconv.ParseBool` values; every token after `--` is
-positional. A token is only a flag where the model says so: `--help` as the value of `--subject` is a value. A flag
-missing from the table (a newer gh) makes pflag stop with an unknown-flag error; the call is then denied if any
-published input collected before the error has a hit, and otherwise every remaining word is scanned as literal text
-for local paths, so parsing never silently stops before a later guarded input. Help is effective when `-h`/`--help`
-parses as a true boolean flag (`-h=false` and `--help=false` are not help); `--disable-auto` likewise
-(`--disable-auto=false` merges). An effective help skips every rule for that call (gh only prints help), and an
-effective `pr create --dry-run` skips its publish inputs (gh prints the pull request and returns before creating it). `gh api` method: `-X/--method` value, else `POST` when any field or
-`--input` is given, else `GET`.
-
-| gh command (aliases) | Published inputs | File / stdin inputs |
-|---|---|---|
-| `pr create` (`pr new`), `issue create` (`issue new`) | `-t/--title`, `-b/--body`; the alt text after `#` in each `--attach` value (it becomes image alt text in the body), on every command here that gh v2.105.0 gives `--attach` (`pr`/`issue` `create`, `edit`, `comment`) | `-F/--body-file F`; `F` = `-` → call stdin |
-| `pr edit`, `issue edit` | `-t/--title`, `-b/--body` | `-F/--body-file` |
-| `pr comment`, `issue comment`, `pr review` | `-b/--body` | `-F/--body-file` |
-| `release create` (`release new`), `release edit` | `-t/--title`, `-n/--notes` | `-F/--notes-file`; asset operands excluded |
-| `api` with effective method other than `GET` | `-f/--raw-field` and `-F/--field` values | `-F k=@F` (`@-` → stdin), `--input F` (`-` → stdin) |
-| `api graphql` (merge rule only) | `query` from `-f`/`-F` | `-F query=@F`; `--input F` JSON |
-
-Excluded: read-only `gh api` (`GET`, no fields), `--jq`/`--template`/`-H` values, `-R` values, release asset paths,
-the file path of an `--attach` value (before `#`).
-Call stdin is the bound heredoc/here-string or literal `< F`; a pipe is dynamic and skipped. `--fill`,
-`--fill-first` and `--fill-verbose` copy commit text: covered only when `check public` ran on the same range before
-publishing (the commit-pr skill's order), not by this hook.
-
-Settings wiring (dotfiles): matcher `Bash|PowerShell|Read|NotebookRead|Grep|Glob|mcp__pencil__execute`,
-exec form, `timeout: 5`, failure-continue as in [compaction.md](compaction.md#wiring-assumptions).
+Moved to [guard.md](guard.md): [Two hooks](guard.md#two-hooks),
+[Bash command analysis](guard.md#bash-command-analysis), [Rules](guard.md#rules) and
+[Static scope](guard.md#static-scope).
 
 ### 4.4 `stack pr merge <pr> <head-sha> [--merge|--squash|--rebase] [--delete-branch] [--subject S] [--body B] [--allow-no-checks] [--auto]`
 
@@ -301,36 +232,10 @@ list), and the delegated-worktree refusal.
 
 ### 4.5 `stack check public <base>..<head> [--title-file F] [--body-file F] [--branch B]`
 
-Ports `dotfiles:scripts/kaizen/public-check` (`:5-20,118-164`). Range must be `<base>..<head>` with non-empty ends
-not starting/ending in `.` (`:130-132`). For each commit from `git rev-list --reverse <range>`: message
-(`git show -s --format=%B`), destination paths (`git show --format= -M --no-relative --diff-merges=first-parent
---name-only -z --diff-filter=ACMRT`), and added lines of `--patch --text --no-color --no-ext-diff --no-textconv`
-(lines split on `\n` only, so a bare CR or U+2028 stays inside the line, `:98-108`). Plus title, body, branch. Git
-output is consumed with `proc.Stream` line by line: no size cap, so a large lockfile diff is scanned in full, and
-nothing passes because output was cut.
-
-Matched: `publictext` local paths and each line of `[safety].private_terms` (case-insensitive substring; `#` lines
-and blanks ignored; file missing = no terms; present but unreadable, a directory, or not UTF-8 = exit 2,
-`:51-60,92-95`). Title and body files must be UTF-8 (exit 2 otherwise). File arguments are resolved as [cli-config.md#paths](cli-config.md#paths) states, so the
-`/c/…` and `~` forms Git Bash passes open the real file. Output: each hit once, in order, on stderr as
-`check public: <where>: local path '<hit>'` / `private term '<term>'`; exit 1 if any. Git failure: exit 2.
-
-`publictext` local paths (POSIX from `:32-33`, Windows added). A hit starts a token (start of text, or the preceding
-rune is not a Unicode letter/digit and not `.`, `-`, `_`) and has a name component of Unicode letters/digits and
-`._-` ending at `/`, `\` or a non-name rune:
-- `/Users/<name>`, `/home/<name>`, `/Volumes/<name>`;
-- `C:\Users\<name>` and `C:/Users/<name>` (any drive, case-insensitive, one or more `\`, so JSON-escaped `\\` too);
-- `/c/Users/<name>` and `/mnt/c/Users/<name>` (Git Bash / WSL forms);
-- `/tmp/claude-<digits>/`, macOS per-user temp (`/private/var/folders/…`).
-
-Only syntactically identifiable placeholders are not names: a name component that is exactly `...` or `…`, or that
-starts with `<` (`<name>`; `{…}`, `$…`, `%…%` already start with a non-name rune). Any other name matches, including
-a one-character one (legacy parity), so tests and docs build real-name-shaped literals at run time or use
-`<name>`. Each form has its own test case. `publictext.TestRepoTree` runs the matcher over `git ls-files` plus
-`docs/design/phase2-core.md` named explicitly (it is committed before PR 1, after which it is also tracked); all must
-pass, `docs/architecture.md` included. The `.t3/{scratch,worktrees,userdata}/` fragments of the legacy guard are not
-in the core matcher; the dotfiles private-terms file can list them (the `safety.toml` defaults:
-[core-stages.md §4.6](core-stages.md#46-configstacksafetytoml)).
+Moved to [public-check.md](public-check.md) (`stack-public check`): [What is scanned](public-check.md#what-is-scanned),
+[Local-path matcher](public-check.md#local-path-matcher), [Private terms](public-check.md#private-terms),
+[Output and exit codes](public-check.md#output-and-exit-codes) and
+[This repository's own text](public-check.md#this-repositorys-own-text).
 
 ### 4.6 `stack budget status`
 
@@ -370,24 +275,10 @@ Moved to [extensions.md](extensions.md) (stages, request, response, limits, aggr
 
 ## 6. Hazard Inventory
 
-| Hazard class | Where it appears | Coverage |
-|---|---|---|
-| `~` / home forms | config values, `--body-file ~/x`, `rm -rf '~'`, secrets entries, worker body, Git Bash `/`, `/c`, `/c/Users/…` | `paths.Expand` for config (USERPROFILE on Windows); shell words expand only an unquoted `~`; `paths.Resolve` maps Git Bash forms before its own absolute-path check; `~user` untouched |
-| Separators / case | payload paths on Windows (`C:\…`), case-insensitive FS | component comparison; case fold on darwin/windows only |
-| Symlinked secret dir | `Read` of a link into the secrets dir | `EvalSymlinks` on Read/NotebookRead. Bash use through a link is a static-scope gap. |
-| CRLF | worker body frontmatter, `.kits`, private-terms, handover files, transcripts | readers trim `\r`; added-line splitting keeps bare CR by design; temp repos use `core.autocrlf=false` (Windows runners default to `true`) |
-| Invalid UTF-8 | body/title files, private-terms | `check public` exit 2; hook: scanned as bytes, never errors |
-| Shell forms | `gh -R x pr merge`, `/opt/…/gh`, `gh.exe`, `env A=1 gh`, `mise exec -- gh`, `bash -c '…'`, `bash <<'EOF'`, `$(gh …)`, `a && gh …`, `cd d && gh …` | `shell` AST, parsed statement by statement (a later syntax error keeps earlier decisions) + argv0 basename + `ghargs` + recursion depth 2; cwd only across `cd X &&` |
-| Out of static scope | `gh` aliases, `xargs`, scripts, `python -c`, `$VAR` words, `cat f \| gh … -F -`, the unparsable tail after a syntax error (secrets still scan it as text). A path declared in a kit's `active-references.txt` is read by `session-start-references` (§4.2.1), not judged by `stack-guard`: the declaration is written from paths just read, but a mistyped line or a link retargeted later is read too, and its content enters the context and the transcript (there is no allowed-roots boundary). `PowerShell`, all call rules: a script that fails to lex (secrets still scan it), constructs outside the recognizer's listed command positions (script blocks other than the listed ones, calls inside method-call arguments other than `$()`, parameter defaults, even of an invoked block: `& { param($x=$(gh …)) }`), `cmd /c`, `Start-Process`, .NET/COM calls, splatting, variables other than the known home and drive names, syntax errors outside lexing that the engine rejects (a bare command inside method-call arguments: its calls are still judged, over-judging a script that runs nothing), a native argument holding `"` under Windows PowerShell 5.1's legacy argument passing (the program receives it split or unquoted, not as the static word); raw-merge and gh-publish: `gh` reached only through those, a native home `~` file argument on Windows (the file gh opens depends on the engine version, powershell-guard §3 Words), a home `~` form whose value holds `"`; gh-publish: file-producing pipes (`Get-Content F \| gh … -F -`), `~` in inline text (`gh pr comment 1 -b ~\notes.md` publishes a literal `~`, which `publictext` does not match), `$env:USERPROFILE` in native argv on other hosts, cwd after `;`, `Push-Location` or a bare `cd`; rmroot: pipeline input to `Remove-Item`, globs (`C:\*`), provider-qualified, `\\?\`, UNC and non-FileSystem paths (`HKCU:\`), a `-LiteralPath` value starting with `~` other than `~` with trailing separators on Windows and a `~`, `~/…` or `~\…` one on other hosts (unmeasured), a native home `~` form whose value holds `"`, bare roots and paths on drives declared by `New-PSDrive` anywhere in the script (also before the declaration), `.git` forms that need a `..` collapse (`.git/hooks/..`); secrets: deliberate obfuscation (backtick in a name, built strings). Native argv is modelled for the measured forms in powershell-guard §3; other engine-specific argument forms after a quoted `--%` or adjacent to quote-started tokens are judged by their static text and may differ from the engine | documented, not guarded (§0.4, §2.3) |
-| Publish sources | §4.3 table, `stack pr merge --subject/--body` | per-command inputs; `--fill*` only via prior `check public` |
-| Merge bypasses | `gh pr merge` flags, `gh api …/pulls/N/merge`, GraphQL mutations (inline or `query=@file`) | denied after `gh` endpoint normalisation and a GraphQL parse (`gqlparser`); an unparsable query is not judged; a query from a pipe or variable is a static-scope gap |
-| Head races | PR head moves between view, checks and merge | checks by OID `H`, `--match-head-commit H`, readback compares full `H` |
-| Path traversal | slug, session id, `.kits` name, env-file line | `ValidSlug`, `ValidSessionID`, `os.Root` |
-| Concurrent `.kits` writers | two processes with one session id | OS lock on `<id>.lock` (`gofrs/flock`, released on exit) held by readers and writers; temp file closed before rename; timeout = explicit failure, compact omits kits |
-| Executables on Windows | kit board, merge-check, extensions | `.exe` only, explicit `<name>.exe` PATH walk (no `PATHEXT`); single-component extension names; board marker, merge-check refuse, extension warn |
-| Hanging children | board, extensions, gh | context deadline + kill; runner-owned pipes closed 2 s after `Wait` returns (child exit observed, also after a timeout kill), reported as `WaitDelayExceeded` (descendants survive); compact stops launching at its deadline |
-| Huge inputs | transcripts, body files, git patches, extension stdout | `bufio.Reader`/streaming (guard body files: a whole read of regular files only) with no pass-on-cap; extension stdout capped at 1 MiB → warn |
-| Local paths in this repo's text | Go defaults (`~/.t3/userdata/secrets`), docs, tests | tilde forms are not matched; only `...`/`…`/`<name>` placeholders allowed; real-name literals built at run time (`dotfiles:tests/test_kaizen_public_check.py:15-17`); a test scans the tracked tree plus this document |
+Moved to [guard.md#input-encodings](guard.md#input-encodings), [guard.md#static-scope](guard.md#static-scope),
+[powershell-guard.md#not-judged](powershell-guard.md#not-judged),
+[public-check.md#local-path-matcher](public-check.md#local-path-matcher),
+[public-check.md#private-terms](public-check.md#private-terms) and [cli-config.md#paths](cli-config.md#paths).
 
 ## 7. PR Split
 
@@ -467,23 +358,23 @@ those callers.
 | ID | EARS criterion | Source | Observable result / failure | Verify on the real thing |
 |---|---|---|---|---|
 | P1 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-1. | | | |
-| P2 | When a `Read`, `Grep`, `Glob` or `NotebookRead` call targets a configured secret, or a `Bash` command mentions one outside a handoff substitution, the hook shall deny it. | §1, §3 | Claude Code shows the deny reason; file not read | live session: ask to `Read` a `.dev.vars` in a scratch repo; ask to `cat` it |
-| P3 | When a secret file appears only inside a `$(cat F)` / `$(< F)` substitution that is the value of a variable assignment or of a flag, the secrets rule shall not return deny. | `guard-agent-actions.py:6-9` | command runs | live: `TOKEN="$(cat .dev.vars)" true`; `cmd --token "$(cat .dev.vars)"` |
-| P4 | When a `gh` publish command's statically known published input (flag, body file, bound heredoc or `< F`) contains a local path, the hook shall deny it. | §1, §3 | deny reason quotes the hit | live, scratch repo: `gh pr create --body-file b.md` with a home path in `b.md`; `gh -R o/r issue comment 1 --body-file - <<'EOF'` / `see <home path>/notes` / `EOF` |
-| P5 | When `gh pr merge` is run without effective `--help` or `--disable-auto`, in any `-R` placement, the hook shall deny it and name `stack pr merge`. | §3 | deny; `gh pr merge --help` runs | live session |
+| P2 | Moved to [guard.md](guard.md#contract-checks) GRD-2 (file tools) and GRD-3 (Bash). | | | |
+| P3 | Moved to [guard.md](guard.md#contract-checks) GRD-3. | | | |
+| P4 | Moved to [guard.md](guard.md#contract-checks) GRD-4. | | | |
+| P5 | Moved to [guard.md](guard.md#contract-checks) GRD-5. | | | |
 | P6 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-5. | | | |
-| P7 | If the config is invalid, then hooks shall apply the defaults (core part: [cli-config.md](cli-config.md#contract-checks) CFG-2). | constraint | secrets still denied | broken `config.toml`, Read-secret payload → deny JSON |
+| P7 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-2 (core part) and [guard.md](guard.md#contract-checks) GRD-9 (`stack-guard` part). | | | |
 | P8 | Moved to [compaction.md](compaction.md#contract-checks) CMP-4. | | | |
 | P9 | Moved to [compaction.md](compaction.md#contract-checks) CMP-1. | | | |
 | P10 | Moved to [compaction.md](compaction.md#contract-checks) CMP-2. | | | |
 | P11 | Moved to [compaction.md](compaction.md#contract-checks) CMP-3. | | | |
-| P12 | When `check public` finds a local path (POSIX or Windows) or private term in a range or metadata, it shall exit 1 naming each hit. | §1, §3 | stderr lists hits; exit 1; clean → 0; bad range → 2 | real repo branch with a seeded commit; Windows CI via `stack.exe` |
+| P12 | Moved to [public-check.md](public-check.md#contract-checks) PUB-2 (the scan) and PUB-4 (CLI exit codes). | | | |
 | P13 | When `pr merge` merges without `--auto`, it shall merge only the checked full head SHA, after every check of that SHA passed (or none exist and `--allow-no-checks` is given) and `.claude/merge-check` is absent or passed; with `--auto`, steps 1–8 shall check that SHA, the submission shall require it, and success shall require a verified merge of it; a merge of any other head (GitHub cannot pin the head it later merges while auto-merge is active) is reported as a failure (§4.4 step 10). | §3 | stdout `MERGED <H> …`; refusals exit 1 | scratch GitHub repo PR: stale SHA, failing check, no checks without the flag, refusing merge-check, then success; `--auto`: a dotfiles PR whose gate status is absent until auto-merge is enabled merges `H` |
-| P14 | When a direct `rm` with a recursive flag targets `/`, home, a drive root or an existing `.git` directory, the hook shall deny it. | §1 item 2 | deny reason | live: `rm -rf .git` in a scratch clone |
+| P14 | Moved to [guard.md](guard.md#contract-checks) GRD-6. | | | |
 | P15 | Moved to [extensions.md](extensions.md#contract-checks) EXT-7. | | | |
 | P16 | Moved to [extensions.md](extensions.md#contract-checks) EXT-2 (block) and EXT-5 (malformed or timed-out output). | | | |
-| P17 | Where Windows is the runtime, the Go CLI and hook stdin/stdout handling shall behave as on POSIX, incl. `C:\Users\<name>\` detection. | §1, AGENTS.md | `windows-latest` green | CI job + `stack.exe check public` on a seeded repo |
-| P18 | While `deny_pencil_generate` is not `false`, the hook shall deny a Pencil `execute` whose code calls a function or method named `generate*` (case-insensitive; not in strings, comments or regex literals). Unparsable `input` and each `edits[].replace` are judged by the best-effort token fallback; a call inserted by a replacement between string fragments of the unseen snippet is not covered. | owner decision | deny unless disabled | live Pencil MCP session |
+| P17 | Moved to [public-check.md](public-check.md#contract-checks) PUB-1 (the Windows path forms, on all three CI OSes); the cross-platform CLI and hook input and output: [cli-config.md](cli-config.md#contract-checks) CFG-5 and the CI job of AGENTS.md. | | | |
+| P18 | Moved to [guard.md](guard.md#contract-checks) GRD-7. | | | |
 | P19 | Removed command: [cli-config.md](cli-config.md#contract-checks) CFG-7. | | | |
 | P20 | Moved to [compaction.md](compaction.md#contract-checks) CMP-7. | | | |
 | P21 | Moved to [compaction.md](compaction.md#contract-checks) CMP-13. | | | |
@@ -500,16 +391,16 @@ those callers.
 | C3 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-3. | | |
 | C4 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-4. | | |
 | C5 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-5. | | |
-| C6 | `publictext` shall match POSIX, Windows (incl. `\\`), Git Bash and WSL home paths with Unicode token boundaries, and not placeholders. | `publictext.TestLocalPath`, `publictext.TestRepoTree` | real-name hit per OS form, incl. a one-character name (built at run time); `資料/home/demo`, `/home/...`, `/home/…`, `/home/<name>`, `home/dot_x`, `~/x` pass; tracked tree plus this document pass |
-| C7 | `check public` shall scan messages, destination paths and added lines of every commit, and title/body/branch, without a size cap. | `checkpub.TestRange*` (real git) | one isolated hit each in an intermediate commit, a merge's added line, a rename destination, each metadata; a hit after 2 MiB of patch |
-| C8 | If private-terms exists but is unreadable, a directory or not UTF-8, then `check public` shall exit 2. | `checkpub.TestPrivateTermsUnreadable` | one case each |
-| C9 | `shell.Parse` shall return, statement by statement, calls behind wrappers, `bash -c`, bash heredocs, `$(…)`, `&&`, with static words, bound stdin and known cwd, and none for quoted mentions. | `shell.TestParse` | quoted argv evaluates static; `$VAR` word marked dynamic; `cd d && gh` cwd = `<cwd>/d`; `cd d; gh` and `cd d || gh` cwd unknown; `'~'` not expandable; a statement before a later syntax error is returned, the tail is not; a line only zsh parses (`${(f)x}`) is returned; handoff ranges only for single-operand `cat F`/`< F` in assignment or flag values, a whole here-string word, or a redirect-free `echo`/`printf` feeding a pipe |
-| C10 | When a file tool targets a secret, `guard` shall deny. | `guard.TestSecretsFileTools` | `Read` relative to `cwd`, symlink target, `Grep.path`, `Grep.glob`, `Glob.pattern`; `.dev.vars.example` and `secrets-example` pass |
-| C11 | When a Bash call names a secret as a file outside the exceptions, `guard` shall deny. | `guard.TestSecretsBash` | deny `cat .dev.vars`, `cat < .dev.vars`, `bash -c 'cat .dev.vars'`, `printf %s "$(cat .dev.vars)"`, `ls .dev.vars`, `echo "never read .dev.vars"`, `K="$(cat .dev.vars \| tee x)" cmd`, `K="$(cat .dev.vars)" cmd < .dev.vars`, `cat .dev.vars` before a later syntax error, `echo -n "$(cat .dev.vars)"`, `cmd -- "$(cat .dev.vars)"`, `printf '%s\n' "$(cat .dev.vars)"` (terminal), `echo "$(cat .dev.vars)" > f`, `cmd <<< "pw $(cat .dev.vars)"`; allow `K="$(cat .dev.vars)" cmd`, `export K="$(< .dev.vars)"`, `--token "$(cat .dev.vars)"`, `--token="$(cat .dev.vars)"`, `cmd <<< "$(cat .dev.vars)"`, `printf '%s\n' "$(cat .dev.vars)" \| sudo -S -v`, `cat .dev.vars.example` |
-| C12 | When a gh publish input contains a local path, `guard` shall deny. | `guard.TestGhPublish` | deny per source: `--body`, `--body-file` after `cd sub &&`, `--body-file - <<EOF`, `< F`, `pr new`, `release new --notes`, `api -X POST -F k=@f`, `api -X POST -f a=<home path> -f b=clean` (repeated field, hit in the first), `pr create --attach './s.png#<home path>'` (alt text), an unknown flag before `--body <home path>` (literal scan of the rest); allow release asset abs path, `gh api … --jq` GET, the body file's own absolute path as the argument; deny a body file whose content contains its own path |
-| C13 | `guard` shall deny `gh pr merge` unless help or `--disable-auto` is effective, and `gh api` merge forms. | `guard.TestRawMerge` | deny all `-R` placements, `GH_REPO=x gh pr merge`, `--disable-auto=false`, `--subject --help`, `-- --help`, `api -X PUT /repos/…/pulls/1/merge` and `repos/…/pulls/1/merge` (both forms), `gh pr merge 1` on a line before a later syntax error, graphql mutation via `-f query=`, `-F query=@q.graphql` and `--input` JSON, `enablePullRequestAutoMerge` in a mutation, `gh pr merge -h=false` and `--help=false`; allow `--help`, `-h`, `--disable-auto`, `--disable-auto=true`, `gh pr view`, a mutation whose unrelated fragment (not spread into it) selects `mergePullRequest`, a read query whose string literal or `#` comment mentions `mergePullRequest`, a mutation using `mergePullRequest:` only as an alias, an unparsable query; deny the field inside a named fragment or an inline fragment of a mutation, and under an alias (`m: mergePullRequest(…)`) |
-| C14 | `guard` shall deny recursive `rm` of `/`, home, a drive root or a `.git` directory, and nothing else. | `guard.TestRmRoot` | deny `rm -rf /`, `rm -fr ~`, `rm -r -- ~/`, `rm -rf -- /`, `rm -rf .git` (a directory), `cd / && rm -rf .` (resolution test only: GNU `rm` itself refuses `.`); Windows: `rm -Rf 'C:\'`, `rm -rf C:/`, `rm -rf /`, `rm -rf /c`, `rm -rf /c/`; allow `rm -rf '~'`, `rm -rf .git` where `.git` is a linked worktree's file, `cd /; rm -rf .` and `cd / \|\| rm -rf .` (cwd unknown), `rm -rf .git/hooks`, `rm -f .git`, `rm -rf ./build`, `echo rm -rf /` |
-| C15 | `guard` shall deny Pencil `Generate(` in executed code unless disabled. | `guard.TestPencil` | no config (default on) → deny; explicit `false` → allow; `Generate({…})` deny vs `Print("Generate()")`, a template literal whose text holds `Generate()`, vs `${Generate(…)}` inside a nested template → deny, `// Generate()` and `/* Generate() */` allow; `/"/; Generate()` (regex literal) deny; top-level `await Generate()` and `return Generate()` deny; `x.Generate()` and `generateImage()` deny; `regenerate()` allow; token fallback on an unparsable snippet: a real `Generate(a)` call → deny, and `x = /Generate(a)/` (regex after `=`) → allow, as separate assertions; `edits[].replace` judged by the token fallback: `Generate(x)` → deny, `"Generate(x)"` → allow, and the coverage limit `"); Generate(x); ("` → allow (documented gap); `Generate(` only in `description` → allow |
+| C6 | Moved to [public-check.md](public-check.md#contract-checks) PUB-1; the tree scan: `extensions/internal/publictext.TestRepoTree` ([public-check.md](public-check.md#this-repositorys-own-text)). | | |
+| C7 | Moved to [public-check.md](public-check.md#contract-checks) PUB-2. | | |
+| C8 | Moved to [public-check.md](public-check.md#contract-checks) PUB-3. | | |
+| C9 | Moved to [guard.md](guard.md#contract-checks) GRD-1. | | |
+| C10 | Moved to [guard.md](guard.md#contract-checks) GRD-2. | | |
+| C11 | Moved to [guard.md](guard.md#contract-checks) GRD-3. | | |
+| C12 | Moved to [guard.md](guard.md#contract-checks) GRD-4. | | |
+| C13 | Moved to [guard.md](guard.md#contract-checks) GRD-5. | | |
+| C14 | Moved to [guard.md](guard.md#contract-checks) GRD-6. | | |
+| C15 | Moved to [guard.md](guard.md#contract-checks) GRD-7. | | |
 | C16 | Moved to [kits.md](kits.md#contract-checks) KIT-1. | | |
 | C17 | Moved to [kits.md](kits.md#contract-checks) KIT-2. | | |
 | C18 | Moved to [compaction.md](compaction.md#contract-checks) CMP-1. | | |

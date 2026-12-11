@@ -1,10 +1,10 @@
-// Package guard is the stack-guard hook (docs/design/core-stages.md §4.5): it decides a Claude Code
+// Package guard is the stack-guard hook (docs/design/guard.md): it decides a Claude Code
 // PreToolUse payload by the secrets, gh-publish, rmroot and pencil rules of
-// docs/design/phase2-core.md §4.3 and allows everything else. Rules run in that order; the first
-// deny wins. Settings come from ~/.config/stack/safety.toml (§4.6).
+// docs/design/guard.md and allows everything else. Rules run in that order; the first
+// deny wins. Settings come from ~/.config/stack/safety.toml (docs/design/guard.md).
 //
-// The rules were the core hook's until v11; the core hook (internal/guard) keeps only raw-merge, and
-// the golden test checks that it denies none of these.
+// The rules were formerly the core hook's; the core hook (internal/guard) keeps only raw-merge,
+// and the golden test checks that it denies none of these.
 package guard
 
 import (

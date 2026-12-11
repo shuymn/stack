@@ -26,7 +26,7 @@ stack --version [--json]
 | `kit close <slug>` | removes `<slug>` from the session's kit list, so a finished kit is not restored after compaction | [`kits.md`](kits.md#opening-and-closing-a-kit) |
 | `hook claude session-start` | every SessionStart event: exports `STACK_SESSION_ID` through `CLAUDE_ENV_FILE` when provided; on `compact` only: restores the session's kits, a detected worker and the handover, then runs the `entry` stage | [`compaction.md`](compaction.md#compact-restore) |
 | `hook claude session-start-references` | on `compact` only: restores the active references the session's kits declare, within its own budget | [`compaction.md`](compaction.md#active-references) |
-| `hook claude pre-tool-use` | denies a raw `gh pr merge` and its `gh api` merge forms only | [`phase2-core.md` §4.3](phase2-core.md#43-stack-hook-claude-pre-tool-use), [`core-stages.md` §4.5](core-stages.md#45-stack-guard-bundled-hook) |
+| `hook claude pre-tool-use` | denies a raw `gh pr merge` and its `gh api` merge forms only | [`guard.md`](guard.md#raw-merge) |
 | `pr merge` | merges the checked head SHA after its checks pass; runs `[merge].message_checks` on `--subject`/`--body` before any `gh` call; runs the `merged` stage after a verified merge | [`phase2-core.md` §4.4](phase2-core.md#44-stack-pr-merge-pr-head-sha---merge--squash--rebase---delete-branch---subject-s---body-b---allow-no-checks---auto), [`core-stages.md` §4.2](core-stages.md#42-stack-pr-merge-and-the-merged-stage) |
 | `run <stage>` | runs the extensions of a stage and prints the aggregate | [`extensions.md`](extensions.md#stack-run) |
 | `--version [--json]` | prints the version | [Version JSON](#version-json) |
@@ -151,7 +151,7 @@ its components as written; `[kit].root` is always made absolute and cleaned lexi
 `kits` in the directory that holds `link`, whatever `link` points to.
 
 Extensions keep their own settings beside it, and core reads none of them: `~/.config/stack/safety.toml`
-(`stack-guard` and `stack-public`, [`core-stages.md` §4.6](core-stages.md#46-configstacksafetytoml)),
+(`stack-guard` and `stack-public`, [`guard.md`](guard.md#safetytoml)),
 `~/.config/stack/improve.toml` and `~/.config/stack/audit-due.toml`.
 
 ## File locations
@@ -181,7 +181,7 @@ Extensions keep their state in their own directories under the state root.
   or a non-UTF-8 file exits 2. The guards resolve paths in Bash commands by the same rules, but skip a path that
   is unknown instead of failing. Paths in PowerShell commands follow PowerShell's own rules, with no Git Bash
   mapping: on Windows `\x` and `/x` are rooted on the working directory's drive, so `/c` with the working directory
-  `D:\work` is `D:\c` ([`powershell-guard.md`](powershell-guard.md#6-decision-4-code-location-and-dispatch)).
+  `D:\work` is `D:\c` ([`powershell-guard.md`](powershell-guard.md#path-resolution)).
 - **Shell working directory:** in a shell command the guards follow, the known working directory after `cd /` is
   unknown on Windows.
 - **No lexical `..` removal** in file arguments and in paths the guards resolve, because past a symlink that would
@@ -236,7 +236,7 @@ not this JSON object as an unknown `gh_model`.
 ## Removed commands
 
 `stack check public` and `stack budget status` are unknown commands (exit 2). The public check is
-`stack-public check` ([`core-stages.md` §4.4](core-stages.md#44-stack-public-outbound-extension)). There is no
+`stack-public check` ([`public-check.md`](public-check.md)). There is no
 kit-size command: nothing would call it, and a byte count is not what diverts attention
 ([`core-stages.md` §5.3](core-stages.md#53-budget-status-and-the-byte-threshold)).
 

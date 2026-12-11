@@ -1,7 +1,7 @@
-// Package public is the stack-public extension (docs/design/core-stages.md §4.4): the check for
+// Package public is the stack-public extension (docs/design/public-check.md): the check for
 // local paths and private terms in what a push or a PR would publish. Without arguments it answers
 // one outbound request of the extension protocol; `stack-public check` is the CLI mode for direct
-// callers, with the flags, output and exit codes of the v10 core's `stack check public`.
+// callers, with the flags, output and exit codes of the former core command `stack check public`.
 package public
 
 import (
@@ -26,8 +26,8 @@ const (
 
 const (
 	// diag prefixes the CLI mode's diagnostics and checkSynopsis is its usage line: both are the
-	// v10 core command's, so a caller that switches from `stack check public` reads the same output
-	// (P9).
+	// former core command's, so a caller that switches from `stack check public` reads the same
+	// output (PUB-4).
 	diag          = "stack check public"
 	checkSynopsis = diag + " <base>..<head> [--title-file F] [--body-file F] [--branch B]"
 	// usage is the top-level usage, which names the stack-public invocations.

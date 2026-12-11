@@ -220,7 +220,7 @@ provenance (owner|public|synthetic), repo, ts`.
 
 **Replay of PreToolUse decisions** (owner-approved addition). For every assistant `tool_use` block in a window
 transcript whose name is one the guard is wired for (`Bash`, `PowerShell`, `Read`, `NotebookRead`, `Grep`, `Glob`,
-`mcp__pencil__execute`; `phase2-core.md` §4.3 wiring):
+`mcp__pencil__execute`; the wiring of [`guard.md`](guard.md#two-hooks)):
 
 1. *Recorded decision*, from the `tool_result` with the same `tool_use_id`: content starting
    `PreToolUse:<tool> hook error: stack guard (<rule>)` → `deny:<rule>`; any other `PreToolUse:<tool> hook error:`
@@ -238,8 +238,8 @@ transcript whose name is one the guard is wired for (`Bash`, `PowerShell`, `Read
    or a `stack hook:` stderr line (the hook failed open, `internal/hookio/hookio.go:104-115`) → `not-comparable`.
    A record whose `cwd` no longer exists, or whose `tool_input` lacks the input the guard needs for that tool, is
    `unrecoverable`: not run and excluded from comparison. The guard returns without a decision or diagnostic when it
-   cannot decode the fields it reads or the field it judges is empty (`internal/guard/guard.go:48-60`,
-   `secrets.go`, `pencil.go`), so a `Bash` or `PowerShell` call needs a non-empty string `command`, `Read` a `file_path`,
+   cannot decode the fields it reads or the field it judges is empty
+   ([`guard.md`](guard.md#input-encodings)), so a `Bash` or `PowerShell` call needs a non-empty string `command`, `Read` a `file_path`,
    `NotebookRead` a `notebook_path` or `file_path`, `Glob` a `pattern`, `mcp__pencil__execute` an `input` or
    `edits`, and every file tool string path fields. Identical `(cwd, tool_name, tool_input)` payloads run once, and
    that one replayed decision is compared with each recorded decision separately. A payload's input is re-read
@@ -252,7 +252,8 @@ transcript whose name is one the guard is wired for (`Bash`, `PowerShell`, `Read
    `replay.changed_by_kind`): `no-deny → deny:<rule>` (`new_deny`: a false positive or a newly guarded call),
    `deny:<rule> → no-deny` (`lost_deny`), `deny:<a> → deny:<b>` (`rule_changed`).
    `where` is `transcript:line`; `detail` holds only the tool name and the two decisions (rule ids). Deny reasons
-   are never copied: they quote input paths and globs (`internal/guard/ghpublish.go:20-30`).
+   are never copied: they quote input paths ([`guard.md`](guard.md#gh-publish)) and globs
+   ([`guard.md`](guard.md#secrets)).
 
 The replay reads only: the hook itself only reads files (body files, symlink targets). A changed decision can also
 come from a file that changed since the call (a body file, a `.git` directory), so a finding is a candidate for the
@@ -261,7 +262,7 @@ owner to read, not proof of a regression. Replay findings are never public evide
 **gh version** (owner-approved addition). `gh --version` first line `gh version X.Y.Z …` → `vX.Y.Z`;
 `stack --version --json` → `gh_model`. When they differ, finding `gh-version` with both versions and the advice to
 check `internal/ghargs` against the installed `gh` (a flag the table lacks makes the guard scan the rest of a call
-as literal text, `phase2-core.md` §4.3). `gh` missing, or a `stack` whose `--version --json` output is not the
+as literal text, [`guard.md`](guard.md#gh-publish)). `gh` missing, or a `stack` whose `--version --json` output is not the
 [version object](cli-config.md#version-json), is finding `gh-version` with `unknown`.
 
 **Response.** `status`: `warn` when any source is `fail`/`timeout` or any `gh-auth`, `replay-change` or
