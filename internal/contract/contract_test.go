@@ -167,21 +167,6 @@ func mappedDocs(prefixes map[string]string) []string {
 	return docs
 }
 
-func readDir(t *testing.T, root, rel, suffix string) []string {
-	t.Helper()
-	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(rel)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var names []string
-	for _, e := range entries {
-		if e.Type().IsRegular() && strings.HasSuffix(e.Name(), suffix) {
-			names = append(names, e.Name())
-		}
-	}
-	return names
-}
-
 type tableRow struct {
 	at   location
 	line string
@@ -228,7 +213,7 @@ func firstTable(
 			ended = true
 		case len(lines[j])-len(line) >= 4 || strings.Contains(lines[j][:len(lines[j])-len(line)], "\t"):
 			report(location{rel, j + 1}, "a line under %q is indented as code", heading)
-		case isTableLine(line) && !ended:
+		case strings.HasPrefix(line, "|") && !ended:
 			rows = append(rows, tableRow{at: location{rel, j + 1}, line: line})
 		default:
 			report(location{rel, j + 1}, "the %q section continues after its table", heading)
@@ -301,8 +286,8 @@ func (c *claims) readTable(
 	for _, row := range rows {
 		at, line := row.at, row.line
 		cells := splitRow(line)
-		if len(cells) != 3 {
-			report(at, "contract-check row has %d cells, want 3", len(cells))
+		if len(cells) != len(contractHeader) {
+			report(at, "contract-check row has %d cells, want %d", len(cells), len(contractHeader))
 			continue
 		}
 		id := cells[0]
@@ -332,29 +317,21 @@ func (c *claims) readTable(
 }
 
 func splitRow(line string) []string {
-	var (
-		cells []string
-		cur   strings.Builder
-		code  bool
-	)
+	var cells []string
 	body := strings.TrimSuffix(strings.TrimPrefix(strings.TrimSpace(line), "|"), "|")
+	start, code := 0, false
 	for i := 0; i < len(body); i++ {
-		ch := body[i]
 		switch {
-		case ch == '\\' && i+1 < len(body) && body[i+1] == '|':
-			cur.WriteString(`\|`)
+		case body[i] == '\\' && i+1 < len(body) && body[i+1] == '|':
 			i++
-		case ch == '`':
+		case body[i] == '`':
 			code = !code
-			cur.WriteByte(ch)
-		case ch == '|' && !code:
-			cells = append(cells, strings.TrimSpace(cur.String()))
-			cur.Reset()
-		default:
-			cur.WriteByte(ch)
+		case body[i] == '|' && !code:
+			cells = append(cells, strings.TrimSpace(body[start:i]))
+			start = i + 1
 		}
 	}
-	return append(cells, strings.TrimSpace(cur.String()))
+	return append(cells, strings.TrimSpace(body[start:]))
 }
 
 func codeSpans(cell string) []string {
@@ -413,11 +390,18 @@ func testFuncs(t *testing.T, root, dir string) map[string]bool {
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		return nil
 	}
+	entries, err := os.ReadDir(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	names := map[string]bool{}
 	fset := token.NewFileSet()
-	for _, name := range readDir(t, root, dir, "_test.go") {
+	for _, e := range entries {
+		if !e.Type().IsRegular() || !strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
 		f, err := parser.ParseFile(
-			fset, filepath.Join(path, name), nil, parser.SkipObjectResolution,
+			fset, filepath.Join(path, e.Name()), nil, parser.SkipObjectResolution,
 		)
 		if err != nil {
 			t.Fatal(err)
