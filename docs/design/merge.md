@@ -28,12 +28,14 @@ stack pr merge <pr> <head-sha> [--merge|--squash|--rebase] [--delete-branch] [--
 
 | Exit | Meaning |
 |---|---|
-| `0` | merged on the checked head (also when stdout cannot be written, and whatever the `merged` stage answered) |
+| `0` | merged on the checked head (also when stdout cannot be written, and whatever the `merged` stage answered); or `--help` |
 | `1` | refused, not merged, or result unknown |
 | `2` | invalid arguments or configuration, before any `gh` call ([`cli-config.md`](cli-config.md#failure-policy)) |
 
 **Stop signals.** SIGINT and SIGTERM cancel the run instead of ending the process: the running child is killed.
-A stop during steps 2–8 refuses (exit 1). A stop at the merge call still reads the PR back (step 9); with `--auto`
+A stop that makes a step of 2–8 fail refuses (exit 1); a step that completes despite the stop lets the run go on to
+the merge call, which then does not start, and the direct path still reads the PR back (step 9). A stop at the merge
+call still reads the PR back (step 9); with `--auto`
 it reads back first and disables auto-merge only when that read leaves the outcome open
 ([`--auto`](#--auto)). SIGPIPE is caught too, so a consumer that closed stdout or stderr cannot end
 `pr merge` while auto-merge may be enabled: writes there fail and the cleanup still runs. Only `pr merge` catches
@@ -43,8 +45,9 @@ these signals; every other command keeps the default exit on signal.
 
 - **`gh` calls that read** (steps 3–8 and every read-back): bounded at 2 min each, and by a shorter deadline where
   one applies (the read-backs' 30 s, the `--auto` wait). One that cannot start, times out, exits non-zero, holds a
-  pipe open past the pipe-reaping allowance, overflows the output cap of
-  [`cli-config.md`](cli-config.md#executables), or prints JSON that does not decode or is followed by anything but
+  pipe open past the pipe-reaping allowance, overflows the 1 MiB stdout cap of
+  [`cli-config.md`](cli-config.md#executables) (captured stderr has its own cap and never fails a read), or prints
+  JSON that does not decode or is followed by anything but
   white space is an error: in steps 3–8 its step refuses.
 - **`git rev-parse --show-toplevel`** (step 2): bounded at 2 min; one that cannot start, times out, or holds a pipe
   open or overflows refuses, and a non-zero exit means "not inside a checkout".
@@ -122,9 +125,12 @@ automerge gate posts on `auto_merge_enabled`. No admin bypass is used.
   - the first read follows `gh` at once, whatever its exit code; when a stop signal has already arrived, that read
     gets at most 30 s of its own;
   - every other read is bounded by the earlier of 2 min and the wait deadline;
-  - after a read that leaves the outcome open, the next starts 20 s later (or at the wait deadline, if sooner).
+  - after a read that leaves the outcome open and meets no stop condition, the next read starts after a delay of
+    20 s, capped by the time left; when the wait deadline has passed by then, no further read runs and the stop
+    follows.
 
-  An unreadable or malformed read is retried within the wait. stderr says `stack pr merge: waiting up to 15m0s for GitHub to merge PR <pr> on <H>` once,
+  An unreadable or malformed read is retried within the wait only when no stop condition applies (after a failed
+  submission, for example, it goes straight to the cleanup). stderr says `stack pr merge: waiting up to 15m0s for GitHub to merge PR <pr> on <H>` once,
   at the first read that finds the PR still open on `H` with auto-merge enabled.
 - Any read, the first included, ends the run at once when it shows `MERGED`: on `H` with a full merge OID,
   `MERGED <H> <merge-oid>`, exit 0, with the step 9 note when `gh` did not exit cleanly; on another full head,
@@ -248,7 +254,7 @@ those writes fail.
 | Gap | Why it is accepted |
 |---|---|
 | While auto-merge is active, GitHub can merge a later head that a writer pushed; GitHub disables auto-merge only on a push by a user without write access, and the gate re-evaluates the new head | only the owner, their agents and their bots push to the owner's PR branches; the first read that sees a moved head triggers a disable, and a merge of any other head is reported as a failure |
-| Step 7 reads the merge-queue setting once and the base is not rechecked: a PR retargeted to a base with a merge queue after step 7 can be queued by `gh pr merge`, and the read-back then shows `OPEN` (exit 1, `merged` not run) although GitHub may merge it later | a retarget in the short span between step 7 and the merge call is rare; exit 1 says "not merged at the read-back", and the caller inspects the PR before retrying |
+| Step 7 reads the merge-queue setting once and the base is not rechecked: a PR retargeted to a base with a merge queue after step 7 can be queued by `gh pr merge`, and a read-back that comes before the queued merge completes shows `OPEN` (exit 1, `merged` not run) although GitHub may merge it later | a retarget in the short span between step 7 and the merge call is rare; exit 1 means "not merged at the read-back", and a caller should inspect the PR before retrying (this exit prints no such advice) |
 | Step 8 is a snapshot of the contexts already on `H`; GitHub enforces the required contexts at merge time | when a gate run already posted failure on `H`, rerun the failed CI and the gate for `H` (or push a new head) before retrying |
 | On Windows, cancellation is tested by cancelling the run's context; delivery of a console Ctrl+C is not claimed | what happens after the cancel (the child killed, the read-back, the disable) is tested on every OS; how a console delivers Ctrl+C is the operating system's |
 | A merge outside `pr merge` (the GitHub UI, another machine, a `gh` alias outside the guard's static scope) does not fire `merged` | the stage observes the agent's own work ([`extensions.md`](extensions.md#stages)) |
@@ -260,9 +266,9 @@ those writes fail.
 | MRG-1 | If any pre-merge step fails, then `pr merge` shall not invoke `gh pr merge`; a checks answer for a commit other than `H` shall refuse, and a confirmed empty set shall be told apart from a query error. | `internal/merge.TestRefusals`, `internal/merge.TestInvalidArguments` and `internal/cli.TestPrMerge` (step 1, exit 2), `internal/merge.TestMergeCheck` (step 6), `internal/cli.TestPRMergeConfig` (configuration and message checks), `internal/github.TestCommitChecksPaging` (a cursor that does not advance, a changing total, an unknown node kind); not asserted: the 100-page ceiling, an absent rollup, a merge check whose stdout overflows the cap |
 | MRG-2 | On success `pr merge` shall merge the full checked SHA with the chosen method, query the checks of `H`, and print `MERGED <H> <merge-oid>`. | `internal/merge.TestMerge` |
 | MRG-3 | `pr merge` shall treat an absent `.claude/merge-check` as passing, and one that is not runnable or exits non-zero as a refusal. | `internal/merge.TestMergeCheck` |
-| MRG-4 | Whatever `gh pr merge` exits with, `pr merge` shall read back and report merged only for `MERGED` on `H` with a full merge OID; a merge after a non-zero exit shall exit 0 with a stderr note, and an empty or non-SHA merge OID shall exit 1; when stdout cannot be written, the `MERGED` line shall go to stderr and the run exit 0. | `internal/merge.TestReadback`, `internal/merge.TestStopDuringMerge` (a stop during the merge call still reads back), `internal/merge.TestMergedWithBrokenStdout` (the line goes to stderr); not asserted: a merge call that fails to start |
+| MRG-4 | On the direct path (without `--auto`), whatever `gh pr merge` exits with, `pr merge` shall read back and report merged only for `MERGED` on `H` with a full merge OID; a merge after a non-zero exit shall exit 0 with a stderr note, and an empty or non-SHA merge OID shall exit 1; when stdout cannot be written, the `MERGED` line shall go to stderr and the run exit 0. | `internal/merge.TestReadback`, `internal/merge.TestStopDuringMerge` (a stop during the merge call still reads back), `internal/merge.TestMergedWithBrokenStdout` (the line goes to stderr); not asserted: a merge call that fails to start |
 | MRG-5 | When `--auto` is given, `pr merge` shall send `--auto --match-head-commit <H>` only after steps 1–8 pass and no auto-merge request is active, report success only for a read-back of `MERGED` on `H` with a full merge OID, and on every stop condition met while the outcome is open attempt to disable auto-merge and decide by a final read-back. | `internal/merge.TestAuto` (the order of reads, disable and final read, and the 20 s waits); not asserted: the 2 min and 30 s per-read bounds, a first read showing `MERGED` without a usable OID together with a stop condition |
-| MRG-6 | When `pr merge` verifies a merge, it shall write the `MERGED` line before starting `merged`, print each result's warn marker and context after it, and exit 0 whatever the results; the runner's deadline shall be the window's 10 s end less the pipe-reaping allowance, and no extension shall start after it. | `internal/merge.TestMergedStage`, `internal/merge.TestMergedStageDeadline` (asserts the reaping bound in a 20 s window, not in the 10 s one), `internal/merge.TestMergedStageRunnerDeadline`, `internal/cli.TestPrMergeMergedStage` |
+| MRG-6 | When `pr merge` verifies a merge, it shall write the `MERGED` line before starting `merged`, print each result's warn marker and context after it, and exit 0 whatever the results; the runner's deadline shall be the window's 10 s end less the pipe-reaping allowance, and no extension shall start after it. | `internal/merge.TestMergedStage`, `internal/merge.TestMergedStageDeadline`, `internal/merge.TestMergedStageRunnerDeadline`, `internal/cli.TestPrMergeMergedStage` |
 | MRG-7 | If `pr merge` refuses or cannot confirm the merge, or is cancelled before its success point, it shall not run `merged`. | `internal/merge.TestMergedStageNotRun` |
 | MRG-8 | When no `merged` extension is runnable, `pr merge` shall read no `.kits` and its output and exit code shall be those of a run without the stage; a found but not runnable name shall add only its `warn` marker after the `MERGED` line. | `internal/merge.TestMergedNoExtension`, `internal/cli.TestPrMergeMergedStage` (with the `.kits` lock held) |
 | MRG-9 | When `--subject` or `--body` is given and `[merge].message_checks` is not empty, `pr merge` shall run the listed extensions at `outbound` before any `gh` call and refuse unless each answered without `block` or error; it shall validate `config.toml` before any `gh` call in every case. | `internal/merge.TestOutboundMessage`, `internal/merge.TestOutboundMessageRequest`, `internal/merge.TestOutboundMessageRepeatedName`, `internal/merge.TestOutboundMessageDeadline`, `internal/cli.TestPRMergeConfig`, `internal/cli.TestPrMergeMergedStage` (an invalid name before any `gh` call); the refusal cases assert no `gh` call, but no test logs passing checks against the first `gh` call |

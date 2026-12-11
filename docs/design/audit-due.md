@@ -50,7 +50,7 @@ and never `block`.
   that; core treats either as a failed extension.
 - **Approximate counting, no lock.** One orchestrator per kit merges one PR at a time, the normal case. Two merges on
   one kit at the same time may read the same count, so the count may rise by one instead of two, and a due line may
-  come late or twice; the file stays valid JSON.
+  come late or twice; on Unix the file stays valid JSON (see the rename note above for other platforms).
 - **Best effort.** The reset is written before core accepts the response; when the stage deadline passes, stdout is
   lost or core rejects the response after that, the count restarts without a line shown.
 - **When a line is shown.** The rule above yields exactly one due line at the merge that reaches K, or that follows
@@ -116,7 +116,7 @@ when it is started) is specified in `shuymn/dotfiles`, in the hiden skill and `a
 |---|---|
 | The due line names a `shuymn/dotfiles` agent (steward) | it is matched text; its meaning is stated without depending on that agent |
 | Two merges on one kit at the same time can show a due line one merge late or twice | the line is advisory, and one orchestrator per kit merges one PR at a time |
-| A line lost after the reset was written (stage deadline, closed stdout, a rejected response) is not shown again | the count restarts, so with merges processed one at a time and successful writes the next due line comes at most K merges later |
+| A line lost after the reset was written (stage deadline, closed stdout, a rejected response) is not shown again | the count restarts; while merges are processed one at a time, each state write succeeds, core accepts each response and the output is written, the next due line comes at most K merges later |
 
 ## Contract checks
 
@@ -124,7 +124,7 @@ when it is started) is specified in `shuymn/dotfiles`, in the hiden skill and `a
 |---|---|---|
 | AUD-1 | While the request has no `merge` field or `kits` is empty, `stack-audit-due` shall answer `pass` with an empty context and write nothing. | `extensions/auditdue.TestSilent` |
 | AUD-2 | When K merges have been counted since the last due line, `stack-audit-due` shall print one due line and reset the count; K shall come from `audit-due.toml` or default to 5, and an invalid K shall give a `warn` and the default. | `extensions/auditdue.TestK` |
-| AUD-3 | When a merge follows the previous counted merge with an unchanged kit state hash, `stack-audit-due` shall print one due line; the first merge of a kit shall not be due by this rule (with `K = 1` it is due by count, AUD-2). | `extensions/auditdue.TestStateUnchanged`, `extensions/auditdue.TestHash` (the hash input); not asserted: a retried merge whose kit state cannot be read, a state file created with the bytes `absent` |
+| AUD-3 | When a merge follows the previous counted merge with an unchanged kit state hash, `stack-audit-due` shall print one due line; the first merge of a kit shall not be due by this rule (with `K = 1` it is due by count, AUD-2). | `extensions/auditdue.TestStateUnchanged`, `extensions/auditdue.TestHash` (the hash input); not asserted: a retried merge whose kit state cannot be read, a `NORTH.md` or `state.md` created with the bytes `absent` |
 | AUD-4 | If a kit's state file is corrupt or unwritable, `stack-audit-due` shall answer `warn` with one finding for that kit and still process the other kits; when the fresh state can be written, a corrupt file shall be replaced and the finding shall say so. | `extensions/auditdue.TestErrors` |
 | AUD-5 | The context shall hold one due line `audit due (<reason>): run steward on kit <slug>` per due kit, in `kits` order. | `extensions/auditdue.TestK`, `extensions/auditdue.TestStateUnchanged` |
 | AUD-6 | When a due line appears after a live merge, its `<slug>` shall name the kit whose dir `<kit root>/<slug>`, under the `[kit].root` that merge loaded, the extension counted. | `extensions/auditdue.TestK` (the line names the slug of the `kits` entry counted); `internal/cli.TestPrMergeMergedStage` (a `pr merge` request carries the session's kits, under the default root); `internal/cli.TestRequestKits` (`stack run`, default root); `internal/cli.TestRelativeKitRoot` (a relative root, through `kit open` and the compact restore only); `manual` (below) for the contract itself: no automated test gives `pr merge` a custom root |
