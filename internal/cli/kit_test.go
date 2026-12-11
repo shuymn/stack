@@ -102,7 +102,7 @@ func readKits(t *testing.T, home string) (string, bool) {
 	return string(data), true
 }
 
-// TestKitOpenClose covers C16 at the command level.
+// TestKitOpenClose covers KIT-1 at the command level.
 func TestKitOpenClose(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
@@ -120,7 +120,7 @@ func TestKitOpenClose(t *testing.T) {
 		t.Fatalf("kit dir mode = %v, want 0700", info.Mode().Perm())
 	}
 
-	// C12: a state file over 3,000 bytes renders verbatim, with no size note.
+	// KIT-3: a state file over 3,000 bytes renders verbatim, with no size note.
 	state := strings.Repeat("the state\n", 400) + "end"
 	if err := os.WriteFile(filepath.Join(kitDir, "state.md"), []byte(state), 0o600); err != nil {
 		t.Fatal(err)
@@ -344,7 +344,7 @@ func TestKitOpenStdoutError(t *testing.T) {
 	}
 }
 
-// TestKitOpenItemsWarning covers W1–W4 of docs/design/kit-contracts.md §4: one stderr line for an
+// TestKitOpenItemsWarning covers KIT-6–KIT-9 of docs/design/kits.md: one stderr line for an
 // items file `kit open` ignores in whole or in part, none otherwise, and stdout and the exit code
 // as the renderer gives them without the warning.
 func TestKitOpenItemsWarning(t *testing.T) {
@@ -359,7 +359,7 @@ func TestKitOpenItemsWarning(t *testing.T) {
 		bullets string // the items block body; "" means no block
 		warning string // the stderr line after `stack: <path>: `; "" means none
 	}{
-		// W1: the whole file.
+		// KIT-6: the whole file.
 		{"invalid JSON", `{malformed`, "", "attention items ignored: invalid JSON: " +
 			"invalid character 'm' looking for beginning of object key string"},
 		{
@@ -387,7 +387,7 @@ func TestKitOpenItemsWarning(t *testing.T) {
 			"items string", `{"items": "x"}`, "",
 			`attention items ignored: "items" is a string, not an array`,
 		},
-		// W2: elements; the valid items still render, in order.
+		// KIT-7: elements; the valid items still render, in order.
 		{
 			"mixed elements",
 			`{"items": [null, ` + first + `, 3, {"role": "all"}, ` + second +
@@ -413,7 +413,7 @@ func TestKitOpenItemsWarning(t *testing.T) {
 			"rule number", `{"items": [{"role": "all", "rule": 2}, ` + second + `]}`, "- second",
 			`1 of 2 attention items ignored (first: item 0: "rule" is a number, not a string)`,
 		},
-		// W3: silent.
+		// KIT-8: silent.
 		{"no file", "", "", ""},
 		{"worker item", `{"items": [{"role": "worker", "rule": "w"}]}`, "", ""},
 		{"empty rule", `{"items": [{"role": "all", "rule": ""}]}`, "- ", ""},

@@ -80,8 +80,8 @@ func (r *entryRunner) Stream(context.Context, proc.Cmd, func(io.Reader) error) e
 	return errors.New("unexpected stream")
 }
 
-// TestRestoreMarkers covers the parts and markers of compact restore (phase2-core.md §4.2 step 6)
-// that L3 of docs/design/kit-contracts.md §7.2 lists beyond the other compact tests.
+// TestRestoreMarkers covers the parts and markers of compact restore (compaction.md#output)
+// that CMP-4 of docs/design/compaction.md lists beyond the other compact tests.
 func TestRestoreMarkers(t *testing.T) {
 	t.Parallel()
 
@@ -237,7 +237,7 @@ func TestRestoreMarkers(t *testing.T) {
 	})
 }
 
-// TestCompactEntryMarkers covers the entry markers of compact restore that L3 lists, and C19's
+// TestCompactEntryMarkers covers the entry markers of compact restore that CMP-4 lists, and CMP-5's
 // empty `[stages].entry`. Not parallel: it changes PATH.
 func TestCompactEntryMarkers(t *testing.T) {
 	t.Run("entry extensions skipped: an invalid name", func(t *testing.T) {

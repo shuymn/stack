@@ -161,7 +161,7 @@ func (f *fixture) decode(out []byte) string {
 	return ctx
 }
 
-// contractLimit is the compact budget the contract states (phase2-core.md §4.2 step 5), written
+// contractLimit is the compact budget the contract states (compaction.md#budget), written
 // out so a change to Budget fails the tests.
 const contractLimit = 9500
 

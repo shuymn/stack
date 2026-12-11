@@ -92,7 +92,7 @@ func TestRenderNewKit(t *testing.T) {
 	}
 }
 
-// TestRenderNorthOnly covers L2: a kit with NORTH.md and no state.md renders the NORTH.md block,
+// TestRenderNorthOnly covers KIT-5: a kit with NORTH.md and no state.md renders the NORTH.md block,
 // then the new-kit marker.
 func TestRenderNorthOnly(t *testing.T) {
 	t.Parallel()
@@ -104,9 +104,9 @@ func TestRenderNorthOnly(t *testing.T) {
 	}
 }
 
-// TestItemsDiagnostics covers the reasons of W1 and W2 in docs/design/kit-contracts.md §4: the
+// TestItemsDiagnostics covers the reasons of KIT-6 and KIT-7 in docs/design/kits.md: the
 // warning StateBlocksWarning returns for each way a readable items file loses items. For a file
-// rejected whole (W1), it also covers L1: the same blocks render no items block.
+// rejected whole (KIT-6), it also covers KIT-4: the same blocks render no items block.
 func TestItemsDiagnostics(t *testing.T) {
 	t.Parallel()
 	const valid = `{"role": "all", "rule": "ok"}`
@@ -253,8 +253,8 @@ func TestItemsDiagnostics(t *testing.T) {
 	})
 }
 
-// TestRender covers C17: handover selection by `[handover]` order and unreadable parts as markers;
-// and C12 of docs/design/core-stages.md: state files of any size render verbatim, with no size note.
+// TestRender covers KIT-2: handover selection by `[handover]` order and unreadable parts as markers;
+// and KIT-3: state files of any size render verbatim, with no size note.
 func TestRender(t *testing.T) {
 	t.Parallel()
 	home := t.TempDir()
