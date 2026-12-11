@@ -25,12 +25,8 @@ shuymn/stack/
 
 Moved to [cli-config.md#commands](design/cli-config.md#commands) and [extensions.md](design/extensions.md).
 
-`stack-guard hook claude pre-tool-use` is a bundled Claude Code hook built from `extensions/guard`, wired as its own
-`PreToolUse` entry; it is not a stage extension and the core never runs it. It and the core share `internal/shell`,
-`internal/ghargs`, `internal/paths` and `internal/hookio`, a narrow in-repo dependency allowed by `depguard` for
-`extensions/guard` only; every other extension uses only the protocol and the documented CLI. Its deny reasons start
-with `stack-guard (<rule>): `. With both hooks, an input matching the raw-merge rule and a moved rule is denied by
-both, and the reason shown may differ from v10's single first-rule reason.
+The `stack-guard` hook moved to [guard.md#two-hooks](design/guard.md#two-hooks); the packages it shares with the core
+to [guard.md#decisions](design/guard.md#decisions).
 
 ### Extension Protocol (Process Boundary)
 
@@ -52,8 +48,8 @@ installed, unsafe if left to extensions, stable); the reasoning per built-in is 
 |---|---|---|
 | `check public` (local paths, private terms) | optional; secret scanners and hooks are alternatives; the term policy varies | `stack-public`: `outbound` extension, and `stack-public check <range> …` for direct callers |
 | Local-path / private-term check of `pr merge --subject/--body` | same policy as `check public` | outbound extensions listed in `[merge].message_checks` (the owner lists `public`), run by `stack pr merge` |
-| Secrets read deny, local paths in `gh` publish inputs, catastrophic `rm` guard, Pencil Generate deny (on unless disabled) | optional; Claude Code settings, permission modes and scanners cover them; the lists are per user | `stack-guard hook claude pre-tool-use`, a bundled hook with its own `PreToolUse` entry (§3) |
-| `[safety]` settings | read only by the checks above | `~/.config/stack/safety.toml` |
+| Secrets read deny, local paths in `gh` publish inputs, catastrophic `rm` guard, Pencil Generate deny (on unless disabled) | optional; Claude Code settings, permission modes and scanners cover them; the lists are per user | `stack-guard hook claude pre-tool-use`, a bundled hook with its own `PreToolUse` entry ([guard.md](design/guard.md#two-hooks)) |
+| `[safety]` settings | read only by the checks above | `~/.config/stack/safety.toml` ([guard.md](design/guard.md#safetytoml)) |
 | `budget status` and a `state.md` byte threshold | display only, no caller; a byte count is not what diverts attention | dropped; the steward judges `state.md` by content; an extension if a caller appears |
 | Audit-due signal | its rule (K merges, kit state not updated) is policy | `stack-audit-due`: `merged` extension |
 | `observe`, `improve` | optional, paid, owner opt-in | `cycle` extensions |

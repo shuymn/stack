@@ -220,7 +220,7 @@ provenance (owner|public|synthetic), repo, ts`.
 
 **Replay of PreToolUse decisions** (owner-approved addition). For every assistant `tool_use` block in a window
 transcript whose name is one the guard is wired for (`Bash`, `PowerShell`, `Read`, `NotebookRead`, `Grep`, `Glob`,
-`mcp__pencil__execute`; `phase2-core.md` §4.3 wiring):
+`mcp__pencil__execute`; the wiring of [`guard.md`](guard.md#two-hooks)):
 
 1. *Recorded decision*, from the `tool_result` with the same `tool_use_id`: content starting
    `PreToolUse:<tool> hook error: stack guard (<rule>)` → `deny:<rule>`; any other `PreToolUse:<tool> hook error:`
@@ -261,7 +261,7 @@ owner to read, not proof of a regression. Replay findings are never public evide
 **gh version** (owner-approved addition). `gh --version` first line `gh version X.Y.Z …` → `vX.Y.Z`;
 `stack --version --json` → `gh_model`. When they differ, finding `gh-version` with both versions and the advice to
 check `internal/ghargs` against the installed `gh` (a flag the table lacks makes the guard scan the rest of a call
-as literal text, `phase2-core.md` §4.3). `gh` missing, or a `stack` whose `--version --json` output is not the
+as literal text, [`guard.md`](guard.md#gh-publish)). `gh` missing, or a `stack` whose `--version --json` output is not the
 [version object](cli-config.md#version-json), is finding `gh-version` with `unknown`.
 
 **Response.** `status`: `warn` when any source is `fail`/`timeout` or any `gh-auth`, `replay-change` or

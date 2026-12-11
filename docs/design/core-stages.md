@@ -45,14 +45,10 @@ Verdict per behaviour against R, U and S (§0.1). "Core" needs all three; one fa
 | Pencil Generate deny (`internal/guard/pencil.go:31-173`) | no: one owner's tool | no | no: owner decision, tool-specific | **Bundled hook** (`stack-guard`) |
 | `stack check public` (`internal/checkpub/checkpub.go:126-383`, `internal/cli/checkpublic.go:17-83`) | no: optional; secret scanners and hooks are alternatives | no | no: the private-term policy varies | **Extension** (`stack-public`) |
 | Local path / private term check of `pr merge --subject/--body` (`internal/merge/merge.go:133-150`) | no | no | no: same policy as `check public` | **Extension**: the outbound extensions listed in `[merge].message_checks`, run by `pr merge` (§4.2) |
-| `[safety]` config table (`internal/config/config.go:52-57,80-84,160-163`) | no: only the moved checks read it | no | no | **Extension config** (`~/.config/stack/safety.toml`, §4.6) |
+| `[safety]` config table (`internal/config/config.go:52-57,80-84,160-163`) | no: only the moved checks read it | no | no | **Extension config** (`~/.config/stack/safety.toml`, [guard.md](guard.md#safetytoml)) |
 | `stack budget status` (`internal/budget/budget.go:60-262`) | no: display only, no program caller (§6) | no | no | **Removed** (§5.3) |
 
-The foundations `paths` and `hookio` parse inputs and hold no policy. `shell` and `ghargs` are not policy-free:
-`shell` derives the secret-handoff facts the secrets rule judges (`internal/shell/shell.go:9`), and `ghargs`
-selects which `gh` inputs are published (`internal/ghargs/ghargs.go:100`). They stay in core because the raw-merge
-deny needs `shell`, `ghargs` and `gqlparser`; `stack-guard` uses the same packages as a narrow in-repo dependency
-(§4.5).
+Why `stack-guard` shares core's parser packages moved to [guard.md#decisions](guard.md#decisions).
 
 ## 2. Stage Table
 
@@ -75,7 +71,7 @@ This table is the extension contract's table of contents; `docs/architecture.md`
 
 **Policy of the safety extensions** (moved from `docs/architecture.md` §1): guard only irreversible,
 near-zero-false-positive hazards; no owner-only merge lists, live locks, budget ratchets, recovery state machines or
-broad denies. The rules themselves are unchanged (`docs/design/phase2-core.md` §4.3, §4.5).
+broad denies. The rules: [guard.md#rules](guard.md#rules) and [public-check.md](public-check.md).
 
 ## 4. Contracts
 
@@ -91,7 +87,8 @@ Moved to [extensions.md#request](extensions.md#request).
    `config.toml` exits 2 before `gh` with or without message flags, and that one load supplies
    `[merge].message_checks` and `[stages].merged`. A broken private-terms file no longer refuses a merge without
    message flags (v10 exited 2, `internal/cli/prmerge.go:68-71`); with message flags the terms are read only by a
-   message check that uses them (`stack-public` answers `block` on an unreadable file, §4.4).
+   message check that uses them (`stack-public` answers `block` on an unreadable file,
+   [public-check.md#private-terms](public-check.md#private-terms)).
 2. **Message checks, fail-closed.** `[merge].message_checks` (core config, default `[]`) lists the outbound
    extensions the owner requires for a merge message. When `--subject` or `--body` is given (an empty value
    included) and the list is not empty, after the repository top level is found (`internal/merge/merge.go:165`) and
@@ -147,71 +144,18 @@ Moved to [compaction.md#entry-at-compaction](compaction.md#entry-at-compaction).
 
 ### 4.4 `stack-public` (outbound extension)
 
-`extensions/public`, binary `stack-public`. Two modes:
-
-- **Stage mode** (no arguments, the protocol): scans `range` (when non-empty), `title`, `body` and `branch` exactly
-  as `stack check public` does today (`docs/design/phase2-core.md` §4.5). Hits → `block`, `context` the hit lines
-  (`check public: <where>: …`), one finding per hit. The response must stay under the protocol's 1 MiB stdout limit,
-  or core would record it as an oversized `warn` and `stack run outbound` would exit 0 on a hit
-  (`internal/ext/ext.go:262-273`). So stage mode caps what it writes: `context` and findings carry the hits in scan
-  order while the encoded response stays under 512 KiB, each hit line itself cut to 1,000 bytes on a UTF-8
-  boundary, and the context ends with the trailer `check public: N more hits` when hits were left out. With at
-  least one hit it always answers a valid `block`, with at least one hit line. Its own errors (a broken
-  `safety.toml`, unreadable or non-UTF-8 private terms, a git failure, a range git cannot resolve) → `block` with
-  the error as context, under the same cap: it fails closed by its own choice.
-  Stage mode stops its own git work 100 s after it starts and then answers `block` with the hits found so far, so
-  the answer reaches core before the 120 s stage deadline when `public` runs first (the default order). That limit
-  bounds git; `safety.toml` and the private-terms file are the owner's files on local disk and are read without one.
-- **CLI mode** `stack-public check <base>..<head> [--title-file F] [--body-file F] [--branch B]`: the same flags,
-  stdout, stderr lines and exit codes (0 clean, 1 hits, 2 usage, input, config or git error) as `stack check public`
-  today, every hit printed with no cap. Direct callers use this mode, so a missing binary fails closed (command not
-  found) instead of being skipped as a stage extension would be.
-
-`internal/publictext` and `internal/checkpub` move to `extensions/internal/` (Go's `internal` rule keeps them
-private to `extensions/`); `stack-guard` and `stack-public` share `publictext`. The moved `checkpub` keeps its own
-`DropRepoVars` and file reader for its git calls and CLI mode; the core's copies stay in core (§1).
+Moved to [public-check.md](public-check.md): [Modes](public-check.md#modes),
+[Output and exit codes](public-check.md#output-and-exit-codes) and [Limits](public-check.md#limits).
 
 ### 4.5 `stack-guard` (bundled hook)
 
-`extensions/guard`, binary `stack-guard`, run by Claude Code as `stack-guard hook claude pre-tool-use`, wired in the
-owner's settings as its own `PreToolUse` entry with matcher
-`Bash|PowerShell|Read|NotebookRead|Grep|Glob|mcp__pencil__execute`, exec form, `timeout: 5`, `onFailure:
-"continue"`. It is a hook bundled with this repository, not a stage extension: invoked without arguments it prints
-usage and exits 2, so a `guard` name put in `[stages]` by mistake shows up as a `warn`. It holds the rules of
-`docs/design/phase2-core.md` §4.3 other than raw-merge, unchanged in what they deny, in this order: secrets,
-gh-publish and rmroot for `Bash` and `PowerShell` commands (`PowerShell` as `docs/design/powershell-guard.md` §4
-specifies), secrets for the file tools (`Read`, `NotebookRead`, `Grep`, `Glob`), and pencil for
-`mcp__pencil__execute`. It fails open like the core hook (`hookio`) and reads `~/.config/stack/safety.toml` (§4.6).
-Its deny reasons start with `stack-guard (<rule>): `, distinct from the core hook's `stack guard (raw-merge): `, so
-a live session shows which hook denied.
-
-The core hook (matcher `Bash|PowerShell`) holds only raw-merge, for `Bash` and `PowerShell` commands; Claude Code
-runs both hooks of a matching event in parallel and denies when either denies. In v10 one Bash input matching several rules got the first deny in
-the order secrets → gh-publish → raw-merge → rmroot (`internal/guard/guard.go:68-81`). With two hooks, an input
-matching raw-merge and a moved rule is denied by both, and the reason Claude Code shows may differ from v10's; the
-input stays denied.
-
-Import boundary: `stack-guard` imports `internal/shell`, `internal/powershell`, `internal/ghargs`, `internal/paths`
-and `internal/hookio`, a narrow dependency inside this repository, not a public API. `.golangci.yaml` `depguard`
-gains an allow list for `extensions/guard/**` (non-test) naming exactly those five; every other extension keeps the
-existing deny of `github.com/shuymn/stack/internal` ("protocol and documented CLI only", `.golangci.yaml:26-34`).
-Copying the 1k-line shell and gh models would let the raw-merge deny and the guard drift apart on the same gh
-version; moving them to a public `pkg/` tree would rename every core import for the same coupling.
+Moved to [guard.md#two-hooks](guard.md#two-hooks); the import boundary to
+[guard.md#decisions](guard.md#decisions).
 
 ### 4.6 `~/.config/stack/safety.toml`
 
-The v10 `[safety]` table as its own top-level file read by both safety extensions: the keys `secrets`,
-`private_terms` and `deny_pencil_generate`, unchanged in meaning and defaults (`internal/config/config.go:80-84`:
-the T3 secrets directory and `.dev.vars`; `~/.config/stack/private-terms`; `true`). One addition: `secrets` always
-holds the Jev key file `~/.config/stack/jev/key` (`docs/design/phase4-jev.md` §3.1), in the defaults and appended to
-a configured list that does not name it, so a custom list cannot unprotect it.
-
-Missing file or key → the default. A broken file → the default rules apply, as the core hook does today
-(`internal/config/config.go:209-211`); custom entries in the file are not kept until it is fixed. `stack-guard`
-then denies by the defaults; `stack-public check` exits 2, as `check public` does on a broken config, and
-`stack-public` in stage mode answers `block`. Core drops `[safety]`; a leftover `[safety]` table in `config.toml`
-gets the existing unknown-key warning and changes nothing. The owner's effective `[safety]` values are copied into
-`safety.toml` before any caller switches to a safety extension (§7 PR 7).
+Moved to [guard.md#safetytoml](guard.md#safetytoml) and
+[public-check.md#safetytoml-failures](public-check.md#safetytoml-failures).
 
 ### 4.7 `stack-audit-due` (merged extension)
 
@@ -268,10 +212,7 @@ format and when it is started) is specified in `shuymn/dotfiles`, in the hiden s
 
 ### 4.10 What v11 overrides in the phase designs
 
-- `docs/design/phase2-core.md`: §4.3 (the core hook keeps only raw-merge; the other rules move to
-  `stack-guard`, C10–C12, C14–C15 move with them); §4.4 step 1 and C26's message clause (`[merge].message_checks`,
-  §4.2); §4.5 (`stack-public check`);
-  §2.1's `[safety]` table (§4.6).
+- `docs/design/phase2-core.md`: §4.4 step 1 and C26's message clause (`[merge].message_checks`, §4.2).
 - `docs/design/phase3-cycle.md`: §3.1's tool list and §3.4 step 12.5 call `stack-public check`; I10 runs the real
   `stack-public` instead of `stack check public` (§7 PR 7). §3.3 replay and O6 pipe
   each call to `stack` and `stack-guard` at once; a recorded rule either denies is unchanged, otherwise the
@@ -284,31 +225,7 @@ format and when it is started) is specified in `shuymn/dotfiles`, in the hiden s
 
 ### 5.1 Tool-use gate (#30 "To decide" 1)
 
-Measured on Apple M4 Pro, macOS, `stack` built from `5f057a7`, warm cache, wall time of the whole process from a Go
-harness, 4 representative payloads in rotation (`git status && git diff --stat`; `cd docs && gh pr create … --body-file
-../README.md`; `Read docs/architecture.md`; `mise exec -- go test … | tail`), two runs:
-
-| Measurement | n | p50 | p95 | p99 |
-|---|---|---|---|---|
-| `stack hook claude pre-tool-use` today (all five rules) | 600 | 3.65–3.69 ms | 4.91–5.04 ms | 5.47–5.51 ms |
-| A trivial extension process (read stdin, print `{"status":"pass"}`) | 300 | 2.16–2.20 ms | 2.86–2.99 ms | 3.05–3.21 ms |
-| Hook, then one trivial extension, sequential | 300 | 5.79–5.89 ms | 7.52–7.94 ms | 8.29–8.61 ms |
-| Hook, then a second full hook process, sequential | 300 | 7.27–7.34 ms | 9.72–10.00 ms | 10.64–11.08 ms |
-
-The issue's "about 10 ms" p95 matches the two-process sequential figure on this machine; the single hook is about
-5 ms. Spawning one extension per call adds about 2.2 ms p50 / 3 ms p95 before it does any work. The two-hook figure
-for (b) is a prediction from these numbers, not a measurement: Claude Code starts the hooks in parallel, so the
-expected wall time is near the slower of the two processes. PR 9's live checks may measure it.
-
-| Option | Gains | Gives up | Reversibility | Pencil deny on by default |
-|---|---|---|---|---|
-| **(a)** core stage `tool-use` runs extensions | one registry (`[stages]`), `--replay` fixtures for guards | +3 ms p95 per extension per tool call, serial on the hottest path; the request must carry Claude Code's hook payload, binding the protocol to a harness schema that changes (fails S); duplicates Claude Code's own matcher, ordering and deny merging; the protocol's failure mode (`warn`) still allows on a broken guard, so nothing is safer | adding a stage is easy, removing a stage from the protocol is not | `[stages].tool-use = ["guard"]` default and the binary installed; a missing binary is silently skipped |
-| **(b)** guards move to `stack-guard`, wired as its own `PreToolUse` hook (**chosen**) | core keeps one rule and loses `tdewolff/parse` and the private-term path; no new protocol surface; the hooks run in parallel, so the added wall time is expected near max(core, guard) rather than the sum; the guard is replaceable by any other hook or settings rule | one more process per matching call (CPU); guards are not visible to `stack run --dry-run`; the guard shares parser packages with core (§4.5); a multi-rule deny may show a different reason | full: the binary can be folded back, or a `tool-use` stage added later without breaking anything | `stack-guard` defaults `deny_pencil_generate = true` with no file or a broken one (§4.6); the owner's settings wire it in the same dotfiles PR that installs it, and that PR's settings test asserts the entry (§7) |
-| **(c)** guards stay built in until a second consumer appears | zero cost, zero migration | fails R and S for four rules; contradicts #30's acceptance "shall run no content check" with no extension installed | trivially reversible | unchanged |
-
-(b) is chosen: it satisfies #30 without a predicted wall-time cost and does not add a stage whose contract would
-depend on one harness. (a) becomes worth reconsidering only when a second harness needs the same guards through one
-interface.
+Moved to [guard.md#decisions](guard.md#decisions).
 
 ### 5.2 Post-merge stage name and the audit-due contract
 
@@ -415,17 +332,11 @@ does, and PR 10 is not installed before PR 9 is applied and verified.
 
 ### 8.1 Tool-use gate
 
-§5.1. Also rejected: running `stack-guard` from the core hook as a sub-process (it is (a) without the registry: the
-serial cost and no gain over a second hook entry).
+Moved to [guard.md#decisions](guard.md#decisions).
 
 ### 8.2 How direct callers reach the public check
 
-- `stack run outbound --ext public …` and reading its exit code: rejected. A missing extension is skipped and the
-  stage passes, and a timeout becomes `warn` with exit 0, so improve's and the skill's fail-closed check would open
-  silently.
-- A core `stack check public` alias that runs the extension: rejected; the core would still name a content check.
-- A `--strict` flag on `stack run` that fails on `skipped`/`warn`: possible, but a core addition for one caller;
-  the CLI mode needs none. `pr merge` applies the same strictness internally (§4.2) because it is a core call site.
+Moved to [public-check.md#decisions](public-check.md#decisions).
 
 ### 8.3 The merge message check
 
@@ -463,9 +374,9 @@ serial cost and no gain over a second hook entry).
 | P4 | When `stack pr merge` verifies a merge and no `merged` extension is installed, its output and exit code shall be unchanged. | #28 acceptance 1 | stdout exactly `MERGED <H> <oid>`, stderr unchanged; exit 0 | merge a scratch-repo PR with `stack-audit-due` off `PATH`, without message flags |
 | P5 | While no kit is open in the session, the audit-due extension shall print nothing. | #28 acceptance 2 | stdout is only the `MERGED` line | ordinary session, scratch PR merge with the extension installed |
 | P6 | When a kit is open, its merges run one at a time, and the extension's state write and core's acceptance of its response succeed, the extension shall print exactly one due line on the merge that reaches K since the last due signal, or that follows the previous counted merge without a kit state update; otherwise nothing. | #28 acceptance 3, with the comparison point of §5.2 | `audit due (…): run steward on kit <slug>` after `MERGED` | `stack kit open demo`, merge two scratch PRs without touching the kit state → line after the second; edit `state.md`, merge → nothing |
-| P7 | When `stack-guard` is wired, the secrets, gh-publish, rmroot and Pencil rules shall each be denied by `stack-guard` itself. | #30 acceptance 5 | a `stack-guard (<rule>): ` deny per event type: Bash, Read, NotebookRead, Grep, Glob, `mcp__pencil__execute` | live session after dotfiles PR 9 with the applied settings and the installed binary (both hooks active): the phase 2 live checks of P2, P4, P14, P18, each showing the `stack-guard` reason in the hook output (`claude --debug` log) |
-| P8 | While `safety.toml` is absent or invalid, `stack-guard` shall deny a Pencil `Generate(` call. | owner decision (Pencil) | `stack-guard (pencil): ` deny | live Pencil session with no file, then with a broken file |
-| P9 | When `stack-public check` gets the inputs of a `stack check public` run, it shall produce the same stderr lines and exit code. | #30 acceptance 5, To decide 2 | identical output | the phase 2 P12 seeded repo with both binaries before PR 10 |
+| P7 | Moved to [guard.md](guard.md#contract-checks) GRD-8. | | | |
+| P8 | Moved to [guard.md](guard.md#contract-checks) GRD-9. | | | |
+| P9 | Moved to [public-check.md](public-check.md#contract-checks) PUB-4. | | | |
 | P10 | When `pr merge` gets `--subject` or `--body` and `[merge].message_checks` lists `public`, it shall merge only when `stack-public` answers without a hit, and refuse before any `gh` call otherwise. | #30 acceptance 5 | hit → exit 1, hit named, no `gh` call; `stack-public` missing → exit 1, `could not check`, no `gh` call | scratch PR: `--body` with a home path; then a clean `--body` → merged |
 | P11 | Moved to [kits.md](kits.md#contract-checks) KIT-3 (no size note) and [compaction.md](compaction.md#contract-checks) CMP-4 (the 9,500-unit budget). | | | |
 | P12 | Moved to [compaction.md](compaction.md#contract-checks) CMP-5. | | | |
@@ -490,12 +401,12 @@ serial cost and no gain over a second hook entry).
 | C10 | When a merge follows the previous counted merge with an unchanged kit state hash, `stack-audit-due` shall print one due line; the first merge of a kit shall not. | `auditdue.TestStateUnchanged` | K set above the merges made, so only the state condition can fire; `state.md` only, `NORTH.md` only, both; changed bytes → silent; same `oid` twice → counted once; first merge → silent |
 | C11 | If a kit's state file is corrupt or unwritable, `stack-audit-due` shall answer `warn` with one finding for that kit and still process the other kits. | `auditdue.TestErrors` | corrupt → replaced; the next run has no corrupt warn (it may still be due by the rules); one broken kit and one due kit → warn plus the due line of the other |
 | C12 | Moved to [kits.md](kits.md#contract-checks) KIT-3; the removed-command clause: [cli-config.md](cli-config.md#contract-checks) CFG-7. | | |
-| C13 | `stack-public check` shall match the `stack check public` contract. | `public.TestCheck*` (the moved `checkpub` and `cli` check-public tables, real git) | every existing case, same stderr and exit codes; a broken `safety.toml` → exit 2 |
-| C14 | In stage mode `stack-public` shall answer `block` on a hit or its own error and `pass` otherwise. | `public.TestStage`, `cli.TestRunOutboundPublicLarge` | hit in range, `title`, `body`, `branch`; unreadable terms → block; broken `safety.toml` → block; empty range scans texts only; a range whose distinct hits would produce over 1 MiB of diagnostics → a valid `block` under the cap with the `N more hits` trailer, and `stack run outbound --ext public` on it exits 1; `stack-public check` on the same range prints every hit |
+| C13 | Moved to [public-check.md](public-check.md#contract-checks) PUB-4. | | |
+| C14 | Moved to [public-check.md](public-check.md#contract-checks) PUB-5. | | |
 | C15 | Moved to [extensions.md](extensions.md#contract-checks) EXT-4. | | |
-| C16 | The `stack-guard` binary shall decide the four moved rules as the core hook does, with its own reason prefix. | `guard.TestBinary` (`stack-guard` built in `TestMain`, synthetic payloads on stdin) plus the goldens moved to `extensions/guard/testdata/` | every existing golden except raw-merge, reasons with `stack-guard (`; argv `hook claude pre-tool-use` and no-argument usage exit 2; `safety.toml` read from `HOME`; malformed payload → no output, exit 0 (fail-open); allowed secret handoffs (`K="$(cat .dev.vars)" cmd`, `--token "$(cat .dev.vars)"`); publish via `--body-file`, `--body-file - <<EOF`, release asset and `--jq` exclusions; Windows `rm -rf C:/` and a linked worktree's `.git` file; Pencil real call, string and `deny_pencil_generate = false`; a payload matching raw-merge and secrets → `stack-guard` denies secrets and the core binary denies raw-merge |
-| C17 | While `safety.toml` is absent or invalid, `stack-guard` shall apply the v10 `[safety]` defaults. | `guard.TestSafetyConfig` | Pencil deny and secrets deny under no file and under a broken file; a broken file's custom secret path is not denied |
-| C18 | The core hook shall deny raw merges and allow everything else. | `guard.TestRawMerge` (kept), `cli.TestPreToolUseCoreOnly` | a `Read .dev.vars`, `rm -rf /` and Pencil `Generate()` payload → no output |
+| C16 | Moved to [guard.md](guard.md#contract-checks) GRD-8. | | |
+| C17 | Moved to [guard.md](guard.md#contract-checks) GRD-9. | | |
+| C18 | Moved to [guard.md](guard.md#contract-checks) GRD-5. | | |
 | C19 | When `--subject` or `--body` is given and `[merge].message_checks` is not empty, `pr merge` shall run the listed extensions at `outbound` before any `gh` call and refuse unless each answered without `block` or error; it shall validate `config.toml` before any `gh` call in every case. | `merge.TestOutboundMessage`, `cli.TestPRMergeConfig` (real `stack-public` built in `TestMain`, fake gh) | no `config.toml` and no `stack-*` on `PATH`, `--body` with a home path → gh called, merged; explicit `message_checks = []` → gh called; `public` listed but not on `PATH` → exit 1, gh argv log empty; `public` listed, real binary, hit → exit 1, log empty; clean message → gh called; `[stages].outbound` naming a missing extension with `message_checks = []` → gh called; an extension that hangs past the deadline → exit 1, log empty; a valid `warn` continues; no message flag → checks not run; broken `config.toml` → exit 2, log empty, with and without message flags; broken private-terms file, no message flag → gh called |
 | C20 | Core shall not import or name any content check. | `depguard` + `cli.TestCommands` | `check public` absent from usage; `internal/publictext` gone; `go list -deps ./cmd/stack` has no `tdewolff`; `extensions/` other than `guard` still denied `internal/`; P3's zero-extension checks |
 | C21 | Improve shall publish only after `stack-public check` passes on the pinned OID and fixed texts. | phase 3 I10 (`improve.TestPublicCheck` with the real `stack-public` built in `TestMain`) | I10's existing assertions with `stack-public`; `stack-public` absent from `PATH` → `failed:check`, and the fake Codex, `git push` and `gh pr create` logs are empty |
