@@ -221,7 +221,7 @@ func (f *fixture) latest() Latest {
 	return l
 }
 
-// checkResponse asserts the response never blocks (O8) and is well formed.
+// checkResponse asserts the response never blocks (OBS-8) and is well formed.
 func checkResponse(t *testing.T, r Response) {
 	t.Helper()
 	if r.Status != StatusPass && r.Status != StatusWarn {

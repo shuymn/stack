@@ -180,7 +180,7 @@ func (s *state) transcripts(st *Source) error {
 	}
 	if len(st.unreadable) == 0 {
 		// Part of the step: a deadline here makes transcripts timeout, never ok with the signal
-		// missing (reference-unread needs every transcript read, design §3.3).
+		// missing (reference-unread needs every transcript read, docs/design/observe.md).
 		if err := s.referenceUnread(); err != nil {
 			return err
 		}
@@ -611,7 +611,7 @@ const (
 // error prefix and the hook's message.
 var reBracketed = regexp.MustCompile(`^\[(?:[^\[\]]|\[[^\[\]]*\])*\]: \s*`)
 
-// recordedDecision classifies the tool_result of a guard-wired call (design §3.3 replay step 1).
+// recordedDecision classifies the tool_result of a guard-wired call (docs/design/observe.md).
 // Only an error result is a deny: a successful result whose output reads like a hook error is the
 // tool's own output.
 func recordedDecision(tool, text string, isError bool, r record) string {

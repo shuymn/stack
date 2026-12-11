@@ -293,7 +293,7 @@ func TestReplay(t *testing.T) {
 	})
 }
 
-// TestReplayHooks covers the replay through both installed hooks (guard.md, core-stages.md §4.10).
+// TestReplayHooks covers the replay through both installed hooks (guard.md, observe.md).
 func TestReplayHooks(t *testing.T) {
 	t.Parallel()
 	t.Run("both hooks: v10 and v11 reasons name the same rule", func(t *testing.T) {
@@ -543,7 +543,7 @@ func TestReplayInputs(t *testing.T) {
 }
 
 // TestReplayRealHook replays real-format records through the stack and stack-guard built in
-// TestMain (phase3-cycle.md P3 (a)).
+// TestMain (observe.md OBS-6).
 func TestReplayRealHook(t *testing.T) {
 	t.Parallel()
 	needBuilt(t)
@@ -654,7 +654,7 @@ func psReplayTranscript(f *fixture) {
 }
 
 // TestReplayRealHookPowerShell replays PowerShell tool calls through both built hooks, as Bash
-// calls are (powershell-guard.md PS-11).
+// calls are (observe.md OBS-10).
 func TestReplayRealHookPowerShell(t *testing.T) {
 	t.Parallel()
 	needBuilt(t)

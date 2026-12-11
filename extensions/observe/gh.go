@@ -269,7 +269,7 @@ func fixedPRs(pr ghPR, repo string, numbers map[int]bool) []int {
 	return slices.Sorted(maps.Keys(set))
 }
 
-// ghVersion compares the installed gh release with the one the guard models (design §3.3).
+// ghVersion compares the installed gh release with the one the guard models (docs/design/observe.md).
 func (s *state) ghVersion() {
 	installed, model := unknown, unknown
 	if gh, err := s.o.LookPath("gh"); err == nil {

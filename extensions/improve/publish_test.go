@@ -68,7 +68,7 @@ func TestPublishSuccess(t *testing.T) {
 	}
 }
 
-// TestPublish covers step 12.8-12.10 (I11): a new branch only, one create with the checked bytes,
+// TestPublish covers step 12.8-12.10 (IMP-11): a new branch only, one create with the checked bytes,
 // a PR recorded only from a matching read, and read-only reporting of an ambiguous result.
 func TestPublish(t *testing.T) {
 	t.Parallel()
@@ -197,7 +197,7 @@ func TestPublish(t *testing.T) {
 	}
 }
 
-// I10, I11: a pre-push hook that rewrites the body file after the checks does not change what
+// IMP-10, IMP-11: a pre-push hook that rewrites the body file after the checks does not change what
 // gh pr create gets: the checked bytes go on its stdin.
 func TestPublishBodyEdited(t *testing.T) {
 	t.Parallel()
@@ -213,7 +213,7 @@ done`)
 	}
 }
 
-// ownerState is the P8 snapshot of the owner's checkout.
+// ownerState is the IMP-17 snapshot of the owner's checkout.
 func (f *fx) ownerState() string {
 	f.t.Helper()
 	return strings.Join([]string{
@@ -227,7 +227,7 @@ func (f *fx) ownerState() string {
 	}, "\n--\n")
 }
 
-// P8: the owner's checkout keeps its refs, tags, index and files, whatever its fetch
+// IMP-17: the owner's checkout keeps its refs, tags, index and files, whatever its fetch
 // configuration and hooks do.
 func TestOwnerCheckout(t *testing.T) {
 	t.Parallel()
@@ -271,7 +271,7 @@ func TestResponseSize(t *testing.T) {
 	}
 }
 
-// I10: the title and body files are written after the commit hooks, so a post-commit hook that
+// IMP-10: the title and body files are written after the commit hooks, so a post-commit hook that
 // rewrites the body cannot hide a local path from the real stack-public check; and files that
 // change around the check are refused.
 func TestCheckedMetadata(t *testing.T) {

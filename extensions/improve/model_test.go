@@ -12,7 +12,7 @@ import (
 	"github.com/shuymn/stack/internal/proc/proctest"
 )
 
-// I6.
+// IMP-6.
 func TestBilling(t *testing.T) {
 	t.Parallel()
 	// usage is four zero counters with k set to v (deleted when v is nil).
@@ -176,7 +176,7 @@ func TestBilling(t *testing.T) {
 	}
 }
 
-// I7.
+// IMP-7.
 func TestModelInvocation(t *testing.T) {
 	t.Parallel()
 	t.Run("argv env stdin", func(t *testing.T) {
@@ -250,7 +250,7 @@ func TestModelInvocation(t *testing.T) {
 		if strings.Contains(in, "caps") || strings.Contains(in, "budget.json") {
 			t.Fatalf("writing.md still has the caps rules:\n%s", in)
 		}
-		// P5, P11: the launcher logs what the first real run must show.
+		// IMP-18: the launcher logs what the owner check must show.
 		for _, want := range []string{
 			`claude argv: ["-p" "--setting-sources" "user"`,
 			"claude env: CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 set, CLAUDE_CONFIG_DIR removed; timeout ",
@@ -289,7 +289,7 @@ func TestModelInvocation(t *testing.T) {
 	})
 }
 
-// I8.
+// IMP-8.
 func TestProposal(t *testing.T) {
 	t.Parallel()
 	edit := func(e ...fakeEdit) []fakeEdit { return e }
@@ -384,7 +384,7 @@ func with(m map[string]any, k string, v any) map[string]any {
 	return m
 }
 
-// I9.
+// IMP-9.
 func TestCommit(t *testing.T) {
 	t.Parallel()
 	t.Run("failing commit-msg hook", func(t *testing.T) {
@@ -414,7 +414,7 @@ func TestCommit(t *testing.T) {
 	})
 }
 
-// I12.
+// IMP-12.
 func TestCleanup(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -523,7 +523,7 @@ func TestCleanup(t *testing.T) {
 	})
 }
 
-// I12, P8: claude or git -C without a directory never starts, so neither can run in improve's own
+// IMP-12, IMP-17: claude or git -C without a directory never starts, so neither can run in improve's own
 // cwd.
 func TestChildNeedsDir(t *testing.T) {
 	t.Parallel()

@@ -23,7 +23,7 @@ func (f *fx) recordLookups() *[]string {
 	return &asked
 }
 
-// I1.
+// IMP-1.
 func TestNotConfigured(t *testing.T) {
 	t.Parallel()
 	t.Run("disabled calls nothing", func(t *testing.T) {
@@ -132,7 +132,7 @@ func TestNotConfigured(t *testing.T) {
 	})
 }
 
-// I15.
+// IMP-15.
 func TestTarget(t *testing.T) {
 	t.Parallel()
 	view := func(name, visibility string) string {
@@ -248,7 +248,7 @@ func TestTarget(t *testing.T) {
 	}
 }
 
-// I4.
+// IMP-4.
 func TestOpenPR(t *testing.T) {
 	t.Parallel()
 	open := func(ref, headRepo string, age time.Duration) string {
@@ -324,7 +324,7 @@ func TestOpenPR(t *testing.T) {
 	}
 }
 
-// I2.
+// IMP-2.
 func TestStampExists(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -377,7 +377,7 @@ func TestStampExists(t *testing.T) {
 	}
 }
 
-// I3.
+// IMP-3.
 func TestEvidence(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

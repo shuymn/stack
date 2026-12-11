@@ -19,9 +19,9 @@ const (
 	prefixPR          = "pr "
 )
 
-// stamp is the week file ~/.local/state/stack/improve/<YYYY>-W<ww> (design §3.4).
+// stamp is the week file ~/.local/state/stack/improve/<YYYY>-W<ww> (docs/design/improve.md).
 //
-//nolint:tagliatelle // the stamp uses snake_case (design §3.4).
+//nolint:tagliatelle // the stamp uses snake_case (docs/design/improve.md).
 type stamp struct {
 	Week        string   `json:"week"`
 	Started     string   `json:"started"`
@@ -169,7 +169,7 @@ func looseStamp(m map[string]any) stamp {
 	}
 }
 
-// finalWarn reports whether a final outcome needs the owner (design §3.4 step 5).
+// finalWarn reports whether a final outcome needs the owner (docs/design/improve.md step 5).
 func finalWarn(s stamp) bool {
 	switch {
 	case s.Outcome == outNoChange, strings.HasPrefix(s.Outcome, prefixPR):

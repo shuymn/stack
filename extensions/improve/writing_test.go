@@ -86,7 +86,7 @@ func (f *fx) wantStopped(resp Response, want string) {
 	f.noStamp()
 }
 
-// I1, I7: .stack/improve.toml must be a regular file at the base commit.
+// IMP-1, IMP-7: .stack/improve.toml must be a regular file at the base commit.
 func TestRepoConfigFile(t *testing.T) {
 	t.Parallel()
 	t.Run("symlink", func(t *testing.T) {
@@ -114,7 +114,7 @@ func TestRepoConfigFile(t *testing.T) {
 	})
 }
 
-// I7: the writing key replaces the embedded guide; without it the prompt is unchanged.
+// IMP-7: the writing key replaces the embedded guide; without it the prompt is unchanged.
 func TestWritingGuide(t *testing.T) {
 	t.Parallel()
 	embedded := "\n## Writing rules\n\n" + writing + "\n## Task\n"

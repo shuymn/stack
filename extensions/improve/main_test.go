@@ -20,8 +20,8 @@ import (
 )
 
 // built holds the binaries TestMain builds: the real stack (protocol), stack-improve with the
-// improvetest tag (I5, protocol) and, in a directory of its own that no test puts on PATH, the real
-// stack-public (I10).
+// improvetest tag (IMP-5, protocol) and, in a directory of its own that no test puts on PATH, the real
+// stack-public (IMP-10).
 var built struct {
 	dir, stack, improve, public string
 	err                         error
@@ -80,7 +80,7 @@ func needBuilt(t *testing.T) {
 	}
 }
 
-// needUnix skips tests that go past step 0: improve answers pass on Windows (design §3.4 step 0).
+// needUnix skips tests that go past step 0: improve answers pass on Windows (docs/design/improve.md step 0).
 func needUnix(t *testing.T) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
