@@ -44,7 +44,7 @@ Verdict per behaviour against R, U and S (§0.1). "Core" needs all three; one fa
 | Catastrophic `rm` (`internal/guard/rmroot.go:15-83`) | no | no: permission modes and sandboxing cover it | yes, but R fails | **Bundled hook** (`stack-guard`) |
 | Pencil Generate deny (`internal/guard/pencil.go:31-173`) | no: one owner's tool | no | no: owner decision, tool-specific | **Bundled hook** (`stack-guard`) |
 | `stack check public` (`internal/checkpub/checkpub.go:126-383`, `internal/cli/checkpublic.go:17-83`) | no: optional; secret scanners and hooks are alternatives | no | no: the private-term policy varies | **Extension** (`stack-public`) |
-| Local path / private term check of `pr merge --subject/--body` (`internal/merge/merge.go:133-150`) | no | no | no: same policy as `check public` | **Extension**: the outbound extensions listed in `[merge].message_checks`, run by `pr merge` (§4.2) |
+| Local path / private term check of `pr merge --subject/--body` (`internal/merge/merge.go:133-150`) | no | no | no: same policy as `check public` | **Extension**: the outbound extensions listed in `[merge].message_checks`, run by `pr merge` ([merge.md](merge.md#message-checks)) |
 | `[safety]` config table (`internal/config/config.go:52-57,80-84,160-163`) | no: only the moved checks read it | no | no | **Extension config** (`~/.config/stack/safety.toml`, [guard.md](guard.md#safetytoml)) |
 | `stack budget status` (`internal/budget/budget.go:60-262`) | no: display only, no program caller (§6) | no | no | **Removed** (§5.3) |
 
