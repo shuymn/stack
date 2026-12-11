@@ -109,7 +109,9 @@ forms on Windows; a path that cannot be resolved is not judged.
 ### secrets
 
 `stack-guard`. Each `secrets` entry of [`safety.toml`](#safetytoml) is a `~` entry (`~/.config/app/token`), an
-absolute path, or a relative entry such as `.dev.vars`, matched as whole consecutive components anywhere in a path.
+absolute path, or a relative entry such as `.dev.vars`. A `~` or absolute entry names one path, and a file-tool
+target denies when it is or lies within that path; a relative entry matches as whole consecutive components anywhere
+in a target path.
 Comparison is by component, with the case rule of the host ([`cli-config.md`](cli-config.md#paths)), so
 `secrets-example` is not within `secrets` and `.dev.vars.example` is not `.dev.vars`. When a `~` or absolute entry is
 itself reached through a symlink, a file-tool path is also compared with the entry's resolved target.
@@ -148,8 +150,10 @@ directory (`cat key`) or through a symlink elsewhere ([Static scope](#static-sco
 
 `stack-guard`. For each `gh` call, the argv is parsed as `gh` parses it (below), and the inspected inputs of the
 table are collected. A local-path hit of the [shared matcher](public-check.md#local-path-matcher) in any of them
-denies; private terms are not checked here. Body files (`--body-file F` and the like, `-F k=@F`, `--input F`) resolve
-against the call's known working directory and are read whole, with no size cap, when they are regular files; an
+denies; private terms are not checked here. Body files (`--body-file F` and the like, `-F k=@F`, `--input F`) are
+read whole, with no size cap, when they are regular files: an absolute path as written, whether or not the working
+directory is known; a relative path against the call's known working directory; a stdin `< F` against the working
+directory where the redirect stands ([Bash command analysis](#bash-command-analysis)). A relative path under an
 unknown working directory, an unreadable file or anything that is not a regular file (a FIFO, a device, a directory:
 opening a FIFO would block) skips that input. The argument word naming a body file is not scanned (it is not
 published); any hit inside the file denies, also one equal to the file's own path.
@@ -228,10 +232,13 @@ unknown working directory is not judged. Child paths (`.git/hooks`, `~/src`), gl
 ### pencil
 
 `stack-guard`, for `mcp__pencil__execute`, unless `deny_pencil_generate = false`. It denies executed code that calls
-a function or method whose name, known statically, starts with `generate`, case-insensitively: an identifier, the
-property of a member expression, or a constant string or template index (`Generate(…)`, `x.Generate(…)`,
-`generateImage(…)`, `api?.generate?.()`, `api['generateImage'](…)`, ``api[`Generate`](…)``; `regenerate()` passes).
-A computed name (`api[name](…)`) or a constant index spelled with escapes is not judged. A helper of the user's own named
+a function or method whose name starts with `generate`, case-insensitively. In parsed `input` that name is an
+identifier, the property of a member expression, or a constant string or template index taken as written, escapes
+included (`Generate(…)`, `x.Generate(…)`, `generateImage(…)`, `api?.generate?.()`, `api['generateImage'](…)`,
+``api[`Generate`](…)``, and `api['generate\u0041'](…)` by its written prefix; `regenerate()` passes). A computed
+name (`api[name](…)`) is not judged, nor is a name whose escapes hide the `generate` prefix. The token fallback below
+recognises only an identifier token followed by `(`, so a bracket call (`api['generateImage'](…)`) in unparsable
+`input` or in an `edits[].replace` passes. A helper of the user's own named
 `generate*` is denied too, and the reason says to rename it.
 
 - `input` is parsed as the body of an async function, so top-level `return` and `await` parse, and walked, which
@@ -361,6 +368,6 @@ Where precision would need new machinery, a rule keeps the simpler behaviour and
 | GRD-4 | When a statically known inspected input of a `gh` call (flag, body file, bound heredoc or `< F`) contains a local path, `stack-guard` shall deny it, including after an unknown flag (by the literal words); a `< F` shall be read in the working directory where the redirect stands; release asset paths, a read-only `gh api` and the body file's own path as the argument shall pass, and a body file holding its own path shall deny; a FIFO body file shall be skipped. | `extensions/guard.TestGhPublish`, `extensions/guard.TestGhPublishOwnPath`, `extensions/guard.TestGhPublishStdin`, `extensions/guard.TestSkipsFIFOBodyFile` (Unix only); the `GET` fields: `internal/ghargs.TestAPI`. No test asserts that a `pr create --dry-run` push is unjudged, that help leaves secrets judging, or that a body file after an unknown flag is not opened |
 | GRD-5 | The core hook shall deny raw merges (`gh pr merge` without effective help or `--disable-auto`, `gh api` PUT merge endpoints, GraphQL merge mutations) and allow everything else, including a secret read, `rm -rf /` and a Pencil `Generate()`. | `internal/guard.TestRawMerge`, `internal/cli.TestPreToolUseCoreOnly` (no test sends a GraphQL query through `-F query=@-` or `--input -` to the hook) |
 | GRD-6 | When a recursive `rm` targets `/`, home, a drive root or an existing `.git` directory, `stack-guard` shall deny it, and nothing else. | `extensions/guard.TestRmRoot` |
-| GRD-7 | While `deny_pencil_generate` is not `false`, `stack-guard` shall deny a Pencil `execute` whose code calls a function or method whose name, known statically (identifier, member property, constant string or template index), starts with `generate` (case-insensitive; not in strings, comments or regular expression literals the parser reads), and allow a computed name; it shall judge unparsable `input` and each `edits[].replace` by the token fallback, which may read a regular expression after `)`, `]`, `}` or an identifier as code. | `extensions/guard.TestPencil` (the fallback's regular expression is asserted only after `=`; no case fixes the ambiguous position) |
+| GRD-7 | While `deny_pencil_generate` is not `false`, `stack-guard` shall deny a Pencil `execute` whose parsed `input` calls a function or method named `generate*` (case-insensitive) by an identifier, a member property or a constant string or template index taken as written, allow a computed name, and allow the name in strings, comments and regular expression literals the parser reads; for unparsable `input` and each `edits[].replace` it shall deny an identifier token `generate*` followed by `(` outside string, template and comment tokens (a bracket call passes there, and a regular expression after `)`, `]`, `}` or an identifier may be read as code). | `extensions/guard.TestPencil` (the fallback's regular expression is asserted only after `=`; no case fixes the ambiguous position, an escaped index or a bracket call in a replacement) |
 | GRD-8 | `stack-guard hook claude pre-tool-use` shall decide secrets, gh-publish, rmroot and pencil with reasons starting `stack-guard (<rule>): `, print usage and exit 2 without exactly that argv, and allow a malformed payload silently; the core binary shall deny none of its goldens. | `extensions/guard.TestBinary`, `extensions/guard.TestGolden` |
 | GRD-9 | While `safety.toml` is absent or invalid, `stack-guard` shall apply the defaults (the default secrets and the pencil deny) and keep no custom entry of a broken file; under any `secrets` list the Jev key file shall stay a secret, appended once when missing. | `extensions/guard.TestSafetyConfig`, `extensions/guard.TestJevKeySecret`, `extensions/internal/safety.TestLoadBroken`, `extensions/internal/safety.TestLoadJevKeyKept` |

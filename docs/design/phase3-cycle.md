@@ -252,7 +252,8 @@ transcript whose name is one the guard is wired for (`Bash`, `PowerShell`, `Read
    `replay.changed_by_kind`): `no-deny → deny:<rule>` (`new_deny`: a false positive or a newly guarded call),
    `deny:<rule> → no-deny` (`lost_deny`), `deny:<a> → deny:<b>` (`rule_changed`).
    `where` is `transcript:line`; `detail` holds only the tool name and the two decisions (rule ids). Deny reasons
-   are never copied: they quote input paths and globs ([`guard.md`](guard.md#gh-publish)).
+   are never copied: they quote input paths ([`guard.md`](guard.md#gh-publish)) and globs
+   ([`guard.md`](guard.md#secrets)).
 
 The replay reads only: the hook itself only reads files (body files, symlink targets). A changed decision can also
 come from a file that changed since the call (a body file, a `.git` directory), so a finding is a candidate for the

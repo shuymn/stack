@@ -13,7 +13,8 @@ published text.
 - **Stage mode:** `stack-public` with no arguments answers one request of the extension protocol
   ([`extensions.md`](extensions.md#request)). Two callers run it:
   - `stack run outbound`, which selects it through `[stages].outbound` (default) or `--ext public` and sends the
-    `range`, `title`, `body` and `branch` it built. A `block` makes `stack run` exit 1; when `public` is missing,
+    `range`, `title`, `body` and `branch` it built. On a live run a `block` makes `stack run` exit 1 (with
+    `--replay` and `expect`, the exit compares the aggregate with `expect`); when `public` is missing,
     cannot start, times out or answers invalid output, the result is skipped or `warn`, and the exit follows the other
     results (0 when none blocks).
   - `stack pr merge`, only when the owner lists `public` in `[merge].message_checks` and the merge is given
@@ -99,7 +100,7 @@ body files.
 |---|---|---|
 | clean | nothing, except any `safety.toml` unknown-key warnings | 0 |
 | hits | every hit line, then `stack check public: refused: found text that must not be published` | 1 |
-| `-h` or `--help` anywhere among the arguments | nothing; `usage: stack check public <base>..<head> [--title-file F] [--body-file F] [--branch B]` on stdout | 0 |
+| `-h` or `--help` where the parser reads it as an option (not after `--`, and not as the value of a flag: `--branch --help` sets the branch) | nothing; `usage: stack check public <base>..<head> [--title-file F] [--body-file F] [--branch B]` on stdout | 0 |
 | usage error (not one range, an unknown flag, a flag without a value) | `stack check public: <error>` and the usage line | 2 |
 | invalid range, unknown home, broken `safety.toml`, unusable private-terms, title or body file, git failure or timeout | `stack check public: <error>` | 2 |
 
@@ -118,7 +119,7 @@ removed core command, so callers that parse its output need no change.
 
 The whole request is decoded before the stage is looked at, so a request whose known fields (`stage`, `repo`,
 `range`, `title`, `body`, `branch`) have the wrong type is an error at any stage: `{"stage":"entry","repo":7}`
-answers `block`. Its own errors are a request that is not a JSON object with a string `stage` or that does not
+answers `block`. A `null` optional field reads as `""`; a `null` or missing `stage` is an error. Its own errors are a request that is not a JSON object with a string `stage` or that does not
 decode, an unknown home, a broken
 `safety.toml`, an unusable private-terms file, an invalid range, a git failure and its own deadline. It fails
 closed by its own choice: none of these is a `pass`. Outside `outbound` no file is read and nothing is scanned, even
@@ -139,10 +140,11 @@ Two clocks apply in stage mode. Core's 120 s outbound deadline is shared by ever
 starts with the stage ([`extensions.md`](extensions.md#limits-and-failures)); `stack-public`'s own 100 s starts when
 `public` starts and bounds only its git work. The request, `safety.toml` and the private-terms file are read
 without a deadline, as local files of the owner's, so a stalled local read can still run into core's deadline. When
-`public` runs first, its git work ends at most 100 s into the stage and its answer arrives before 120 s; when it
-runs later, it still answers in time if the extensions before it left more than its 100 s plus the 18 s reserve,
-and otherwise core's deadline turns it into a `warn` (at `stack pr merge`, a refusal). So `public` stays first in
-`[stages].outbound` (the default order). Each stage-mode git call also has the 10 min bound, which the 100 s
+`public` runs first, its git work stops at most about 100 s into the stage, and the 18 s reserve is meant to let it
+answer before core's 120 s deadline; the reserve is an intent, not a guarantee, since process start, local reads,
+the scan of the texts and writing the response also take time, and core's shared deadline can still expire first
+and turn `public` into a `warn` (at `stack pr merge`, a refusal). When it runs later, it has only what the
+extensions before it left. So `public` stays first in `[stages].outbound` (the default order). Each stage-mode git call also has the 10 min bound, which the 100 s
 reaches first.
 
 ## `safety.toml` failures
@@ -190,4 +192,4 @@ write placeholders or build real-name-shaped literals at run time. Private terms
 | PUB-2 | The scan shall cover the message, destination paths and added lines of every commit of the range, and the title, body and branch, without a size cap, reporting each distinct hit once and a git failure as a failure. | `extensions/internal/checkpub.TestRangeMessage`, `extensions/internal/checkpub.TestRangeDestinationPaths`, `extensions/internal/checkpub.TestRangeIntermediateCommit`, `extensions/internal/checkpub.TestRangeMerge`, `extensions/internal/checkpub.TestRangeRenameDestination`, `extensions/internal/checkpub.TestRangeMetadata`, `extensions/internal/checkpub.TestRangeAfterLargePatch`, `extensions/internal/checkpub.TestRangeEmptyRangeScansMetadata`, `extensions/internal/checkpub.TestRangeLineBreaks`, `extensions/internal/checkpub.TestRangeDuplicateHitsOnce`, `extensions/internal/checkpub.TestRangeCleanPasses`, `extensions/internal/checkpub.TestRangeGitFailure`, `extensions/internal/checkpub.TestRangePrivateTerm`, `extensions/internal/checkpub.TestRangeVolumeAndBareHomePaths`, `extensions/internal/checkpub.TestRangeDisplayConfig` (no test fixes how a destination path holding a line break is reported in stage mode) |
 | PUB-3 | If the private-terms file exists but is a directory, unreadable or not UTF-8, then reading it shall fail with an input error; a missing file shall yield no terms; terms shall be split at every `str.splitlines` break, trimmed, without blank and `#` lines, and matched case-insensitively. | `extensions/internal/checkpub.TestPrivateTermsUnreadable` (the reader's error; the CLI exit 2 is PUB-4's `TestCheckBadSetup`), `extensions/internal/checkpub.TestParseTerms` |
 | PUB-4 | `stack-public check` shall print every hit line on stderr and exit 1, exit 0 when clean, and exit 2 with a `stack check public: ` diagnostic on a usage error, an invalid range, an unknown home, a broken `safety.toml`, an unusable private-terms, title or body file, or a git failure; git shall find the repository from the working directory, ignoring inherited repository-location variables (`GIT_DIR`, `GIT_WORK_TREE`, `GIT_INDEX_FILE`, …). | `extensions/public.TestCheck`, `extensions/public.TestCheckBadSetup`, `extensions/public.TestCheckCommitHit`, `extensions/internal/checkpub.TestInheritedRepoVarsIgnored` (the scan, not the CLI; no test passes `-h`, a flag without a value or `--` to `check`) |
-| PUB-5 | In stage mode `stack-public` shall answer `block` on a hit or its own error and `pass` otherwise, pass silently on a valid request outside `outbound`, keep a response of over 1 MiB of hits under 512 KiB with the `N more hits` trailer (each hit line cut to 1,000 bytes on a UTF-8 boundary, an error line before the trailer), so that `stack run outbound --ext public` exits 1 on it, and answer `block` with the hits found so far when its git work passes its own deadline, which fits within the outbound deadline. | `extensions/public.TestStage`, `extensions/public.TestStageLarge`, `extensions/public.TestHitsCut`, `extensions/public.TestStageDeadline`, `extensions/public.TestStageDeadlineFits` (no test sends a wrongly typed known field outside `outbound` or a long error line) |
+| PUB-5 | In stage mode `stack-public` shall answer `block` on a hit or its own error and `pass` otherwise, pass silently on a valid request outside `outbound`, keep a response of over 1 MiB of hits under 512 KiB with the `N more hits` trailer (each hit line cut to 1,000 bytes on a UTF-8 boundary, an error line before the trailer), so that `stack run outbound --ext public` exits 1 on it, and answer `block` with the hits found so far when its git work passes its own deadline, whose reserve is meant to fit within the outbound deadline. | `extensions/public.TestStage`, `extensions/public.TestStageLarge`, `extensions/public.TestHitsCut`, `extensions/public.TestStageDeadline`, `extensions/public.TestStageDeadlineFits` (the reserve arithmetic only, not wall time; no test sends a wrongly typed known field outside `outbound` or a long error line) |
