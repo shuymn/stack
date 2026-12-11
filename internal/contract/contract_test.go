@@ -226,6 +226,8 @@ func firstTable(
 		switch line := strings.TrimLeft(lines[j], " \t"); {
 		case line == "":
 			ended = true
+		case len(lines[j])-len(line) >= 4 || strings.HasPrefix(lines[j], "\t"):
+			report(location{rel, j + 1}, "a line under %q is indented as code", heading)
 		case isTableLine(line) && !ended:
 			rows = append(rows, tableRow{at: location{rel, j + 1}, line: line})
 		default:
