@@ -15,8 +15,9 @@ A built-in behaviour stays in the core only when all three hold:
 
 Everything else is an extension, configuration, or external. The core holds:
 
-- the session identity export (`STACK_SESSION_ID`) on every SessionStart, which every stage that needs the session
-  keys on ([`compaction.md`](design/compaction.md#session-identity-export));
+- the session identity export (`STACK_SESSION_ID`), written on a SessionStart whose payload has a valid session id
+  when Claude Code provides `CLAUDE_ENV_FILE`; every stage that needs the session keys on it
+  ([`compaction.md`](design/compaction.md#session-identity-export));
 - kits: `stack kit open`/`close` and the session kit list, the one record of what compaction restores
   ([`kits.md`](design/kits.md));
 - the compact restore contract: which parts compaction restores, in which order, within each hook output's budget,
@@ -25,7 +26,8 @@ Everything else is an extension, configuration, or external. The core holds:
   that is not configurable ([`compaction.md`](design/compaction.md#worker-detection));
 - the stages and the extension protocol: discovery, request and response, deadlines, aggregation and `stack run`
   ([`extensions.md`](design/extensions.md));
-- the guarantee that each stage fires: `entry` after `kit open` and at the compact restore, the checked
+- the guarantee that each stage fires where the core runs it: `entry` after `kit open`, and at the compact restore
+  when a kit was restored, `[stages].entry` is not empty and time remains; the checked
   `stack pr merge` that runs `merged` ([`merge.md`](design/merge.md)), and the raw `gh pr merge` deny, without which
   `merged` could be bypassed ([`guard.md`](design/guard.md#two-hooks));
 - repository discovery from the working directory, ignoring a git hook's repository variables
@@ -46,8 +48,8 @@ The extension contract's table of contents. Each row fails at least one of R, U 
 | Safety settings | read only by the checks above | `~/.config/stack/safety.toml` ([`guard.md`](design/guard.md#safetytoml)); a `[safety]` table in `config.toml` gets the unknown-key warning |
 | A kit-size command and a `state.md` byte threshold | display only, no program caller; a byte count is not what diverts attention | none; the steward judges `state.md` by content; an extension if a caller appears ([`cli-config.md`](design/cli-config.md#removed-commands)) |
 | Audit-due signal | its rule (K merges, kit state not updated) is policy | `stack-audit-due`: a `merged` extension ([`audit-due.md`](design/audit-due.md)) |
-| `observe`, `improve` | optional, paid, owner opt-in | `cycle` extensions ([`cycle.md`](design/cycle.md)) |
-| `jev-*` | optional | `entry` / `outbound` / `cycle` extensions ([`jev.md`](design/jev.md)) |
+| `observe`, `improve` | optional; improve makes paid model calls and is off until the owner enables it | `cycle` extensions ([`cycle.md`](design/cycle.md)) |
+| `jev-*` | optional; they send data only with the owner's key | `outbound` (`jev-semantic`) and `cycle` (`jev-classify`) extensions; the `entry` extension `jev-router` is not built ([`jev.md`](design/jev.md)) |
 
 ## Safety policy
 
@@ -142,6 +144,8 @@ Tool use is not a stage: Claude Code's `PreToolUse` hooks already order, filter 
 
 ## Design doc conventions
 
+- **One place per contract.** Each contract is stated once, in the doc of the component whose code implements it;
+  other docs link to it.
 - **Current state only.** A design doc states the contract as it is: no history, no version labels, no review
   rounds.
 - **Template:** scope, then the contract sections, then Decisions (settled or provisional; the decision and its
@@ -187,6 +191,6 @@ Each doc's claim IDs carry its prefix:
 
 | ID | Claim (EARS) | Tests |
 |---|---|---|
-| ARC-1 | The core shall not name or link in a content check: `stack` usage shall not list `check public`, `stack check public` shall be an unknown command (exit 2), and `./cmd/stack` shall depend on no `extensions/` package, public-text or public-check package and no JavaScript parser; with no extension installed, the core shall still provide every stage, session identity, kits and their restore, the checked merge and the raw-merge deny. | `internal/cli.TestCommands`; `lint` (`core` rule). `TestCommands` asserts the usage, the unknown command and the dependency list. The zero-extension clause has no test of its own: [EXT-7](design/extensions.md#contract-checks) covers `stack run` with nothing installed, and the other capabilities are covered by their component docs' checks |
+| ARC-1 | The core shall not name or link in a content check: `stack` usage shall not list `check public`, `stack check public` shall be an unknown command (exit 2), and `./cmd/stack` shall depend on no `extensions/` package, no `internal/publictext` or `internal/checkpub` package and no `tdewolff` package; with no extension installed, the core shall still provide every stage, session identity, kits and their restore, the checked merge and the raw-merge deny. | `internal/cli.TestCommands`; `lint` (`core` rule). `TestCommands` asserts the usage, the unknown command and the dependency list. The zero-extension clause has no test of its own: [EXT-7](design/extensions.md#contract-checks) covers `stack run` with nothing installed at `entry`, `outbound` and `cycle` (not `merged`), and the other capabilities are covered by their component docs' checks |
 | ARC-2 | Non-test files under `extensions/` shall import no `internal/` package, except `extensions/guard`, which may import exactly `internal/shell`, `internal/powershell`, `internal/ghargs`, `internal/paths` and `internal/hookio`; extension tests shall import only `internal/proc/proctest` and `internal/gittest` from the core; nothing under `cmd/` or `internal/` shall import `extensions/`. | `lint` (`extensions`, `extension-guard`, `extension-tests`, `core` rules) |
 | ARC-3 | The docs shall carry no local path or private term, and no steward report format or dispatch rule (owned by `shuymn/dotfiles`). | `extensions/internal/publictext.TestRepoTree` (local paths in every listed file; it does not check private terms); `stack-public check` on the range of each change (local paths and private terms); `manual`: review changed docs for a report length, a report or evidence format, or when and how steward is started |

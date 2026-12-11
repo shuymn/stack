@@ -59,7 +59,8 @@ written (paths included):
   the loaded part of its project's memory index ([`jev-classify.md`](jev-classify.md#duplicates)). Nothing is sent
   while qualification is disabled.
 - **`jev-router`** (when built): each kit's `NORTH.md` and `state.md`, and the descriptions of the hiden references.
-- **`jev-calibrate`:** the synthetic fixture bodies, three times each, whether or not the decision it calibrates
+- **`jev-calibrate`:** the bodies built from the `cal` cases of the corpus it reads (the shipped synthetic corpora
+  by default, or the cases of a `--fixtures DIR`), three times each, whether or not the decision it calibrates
   ships enabled ([`jev-calibration.md`](jev-calibration.md#jev-calibrate)).
 
 The shipped cutoff tables enable both semantic decisions and classify's qualification at cutoff 0.50, and ship

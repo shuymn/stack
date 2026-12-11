@@ -32,7 +32,8 @@ GOBIN="$HOME/.local/bin" go install ./extensions/improve/cmd/stack-improve
 GOBIN="$HOME/.local/bin" go install ./extensions/jev/semantic/cmd/stack-jev-semantic ./extensions/jev/classify/cmd/stack-jev-classify
 ```
 
-Install `stack-improve` after `stack-public`: improve's public check runs `stack-public check`, which reads
+Install `stack-improve` after `stack-public`, and before enabling improve check that `stack-public` resolves on the
+`PATH` the cycle job runs with: improve's public check runs `stack-public check`, which reads
 `~/.config/stack/safety.toml`. Reinstall:
 
 - `stack-improve` after changing `extensions/improve/writing.md`, which it embeds;
@@ -63,9 +64,12 @@ publish inputs, recursive `rm` of a root or Pencil Generate ([`guard.md`](docs/d
 - **Merge messages:** to check `stack pr merge --subject/--body` for local paths and private terms, set
   `[merge]` `message_checks = ["public"]` with `stack-public` installed. A listed check that blocks, is missing or
   fails refuses the merge ([`merge.md`](docs/design/merge.md#message-checks)).
-- **Outbound order:** keep `public` first in `[stages].outbound` (the default order). Its own 100 s limit answers
-  `block` before the stage's 120 s deadline turns a slow check into a `warn` only when no extension runs before it
-  ([`public-check.md`](docs/design/public-check.md#limits)).
+- **Outbound order:** keep `public` first in `[stages].outbound` (the default order). It stops its git work 100 s
+  after it starts handling the request, which leaves it room to answer before the stage's shared 120 s deadline;
+  extensions that run before it use up that room. The room is not a guarantee: when the stage deadline passes first,
+  core records a `warn`, and `stack run outbound` then exits 0 unless another extension blocked
+  ([`public-check.md`](docs/design/public-check.md#limits)). A caller that must not publish without a passing check
+  runs `stack-public check`, which exits non-zero on a hit or an error.
 - **`~/.config/stack/safety.toml`** holds the settings of `stack-guard` and `stack-public`: the `secrets` list, the
   `private_terms` path and `deny_pencil_generate`. Without it both apply the defaults
   ([`guard.md`](docs/design/guard.md#safetytoml)).
@@ -104,14 +108,20 @@ paths = ["home/dot_claude/skills/**"]
 ```
 
 The scheduled daily run (`launchd`, macOS) lives in `shuymn/dotfiles`: each morning the `stack-cycle` job runs
-observe and, when observe wrote a fresh `latest.json`, improve (which does nothing unless enabled as above)
-([`cycle.md`](docs/design/cycle.md#the-cycle-in-use)).
+observe and, when observe wrote a fresh `latest.json`, `jev-classify` and then improve (which does nothing unless
+enabled as above). A `stack run cycle` without `--ext` runs the default selection: observe, `jev-classify`, improve.
+The job's order and validity rules are in [`cycle.md`](docs/design/cycle.md#the-cycle-in-use) and the job's own docs
+in `shuymn/dotfiles`.
 
 ## Jev
 
-The Jev extensions send data to TypeSafe's Jev API only with a key. Set `TYPESAFE_API_KEY` or use
-`~/.config/stack/jev/key`; a non-blank environment value takes precedence. On Unix, use a key file you own with mode
-`0600`. At the silent prompt below, enter the key and press Enter; EOF or empty input leaves the file untouched.
+The Jev extensions send data to TypeSafe's Jev API only with a key. One key serves every Jev extension: a key the
+cycle job can read (the key file, or the variable in the job's environment) also makes the scheduled job send the
+week's owner replies through `stack-jev-classify` (below), whether or not improve is enabled.
+
+Set `TYPESAFE_API_KEY` or use `~/.config/stack/jev/key`; a non-blank environment value takes precedence. On Unix,
+use a key file you own with mode `0600`. At the silent prompt of the snippet below (Bash or zsh), enter the key and
+press Enter; EOF or empty input leaves the file untouched.
 
 ```sh
 (umask 077; mkdir -p ~/.config/stack/jev &&
@@ -134,10 +144,12 @@ See the [key requirements](docs/design/jev.md#key) and [how failures are answere
   while the duplicate check is enabled, the loaded part of its project's memory index. The shipped cutoffs enable
   qualification and leave the duplicate check disabled; nothing is sent while qualification is disabled. It writes a
   local report to `~/.local/state/stack/jev-classify/latest.json` and never blocks.
-- **`jev-calibrate`**: the synthetic calibration fixtures only.
+- **`jev-calibrate`** (run by hand): the `cal` cases of the corpus it reads, the shipped synthetic corpora under
+  `fixtures/jev/` by default, or what a `--fixtures DIR` holds.
 
 `stack-guard` treats the key file as a secret. A hard link to it, and a Bash command that names it relatively from
-its own directory (`cat key`) or through a symlink elsewhere, are not recognised ([`guard.md`](docs/design/guard.md#secrets)).
+its own directory (`cat key`) or through a symlink elsewhere, are not recognised
+([`guard.md`](docs/design/guard.md#secrets)).
 
 ## Documentation
 
