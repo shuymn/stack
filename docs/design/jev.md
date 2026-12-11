@@ -52,8 +52,8 @@ written (paths included):
 
 - **`jev-semantic`:** the PR title, body and branch, the commit messages of the range and its patch. Nothing is sent
   for an empty range or a diff with no files, or while both of its decisions are disabled (it then answers `pass`
-  with a context line naming the reasons, before running git). While one decision is disabled, its question is still
-  sent, and its answer never flags.
+  with a context line naming the reasons, before running git). While one decision is disabled, its question can
+  still be sent (packing decides, as for an enabled one), and its answer never flags.
 - **`jev-classify`:** each of the week's resolved owner replies that fits one request, with the assistant message it
   answers and the owner turn before that message; for a qualified reply while the duplicate check is enabled, also
   the loaded part of its project's memory index ([`jev-classify.md`](jev-classify.md#duplicates)). Nothing is sent
@@ -71,9 +71,10 @@ classify's duplicate check disabled (its fitted cutoff is 0.50); the router is p
 - The supported semantic caller, the hiden `commit-pr` step, runs `stack-public check` first and calls semantic only
   after it passed ([`jev-semantic`](#jev-semantic)).
 - A direct `stack run outbound` with both `public` and `jev-semantic` selected (the default selection) runs semantic
-  even after `public` answered `block`: with a key and a range that has a diff, the title, body and commits that
-  `public` refused are sent to TypeSafe before the command exits 1. `extensions/jev/semantic.TestExitCodes` asserts
-  that request (JEV-10).
+  even after `public` answered `block`: the block does not prevent semantic from sending whatever it would otherwise
+  send, so texts `public` refused can reach TypeSafe before the command exits 1.
+  `extensions/jev/semantic.TestExitCodes` asserts one request in its title-hit case (JEV-10); it does not inspect
+  which fields that request carried.
 - `stack pr merge` with `jev-semantic` in `[merge].message_checks` sends `range` `""`, so semantic sends nothing
   there.
 
@@ -187,8 +188,8 @@ Each live attempt that reaches the transport tries to append one JSON line to `~
 - `outcome` is `ok`, `max_tokens_exceeded` (a 400 naming it, or a 413), `transient` (a transient failure or the
   work deadline) or `error` (a persistent failure, or an answer with an invalid question).
 - `input_tokens` is `null` without a `usage.input_tokens` count.
-- Appends are serialised within one process (not across processes) and the caller waits at most 0.1 s for each. A
-  line abandoned before it is written is dropped; one already being written may finish later. A slow or failed
+- Appends are serialised within one process (not across processes) and the caller stops waiting after 0.1 s for each.
+  A line abandoned before its write started is dropped; an append already inside its write may finish later. A slow or failed
   append is one stderr line `jev: usage ledger: <error>` and changes no status.
 - With a key but an unknown home directory, `jev: usage ledger: home directory unknown` is printed once, before any
   attempt, and no line is written.
@@ -351,8 +352,9 @@ restored content. Core may show the block whole, cut it, show an omission marker
 
 **Deadlines.** The router's own budget is above; if its deadline comes first, it returns any pointers already found.
 Core's deadline is each caller's: the 10 s `entry` stage at `kit open` and `stack run entry`
-([`extensions.md`](extensions.md#stages)), and at compaction the earlier of that and the hook's cut-off, where core
-can also skip the stage before launch and leave `[entry skipped: deadline]` when it fits
+([`extensions.md`](extensions.md#stages)), and at compaction a runner deadline 2 s before the earlier of the stage's
+end and the hook's cut-off, where core skips the stage before launch when that deadline is less than 1 s away and
+leaves `[entry skipped: deadline]` when it fits
 ([`compaction.md`](compaction.md#entry-at-compaction)). A core deadline reached first produces its timeout `warn`.
 
 **Replay.** A router fixture names its reference stub directory in `jev.references` and its `kits` relative to the
@@ -414,9 +416,9 @@ endpoint. Windows CI runs `go vet`, `go test -race` and the build.
 | ID | Claim (EARS) | Tests |
 |---|---|---|
 | JEV-1 | While no key is available (`TYPESAFE_API_KEY` unset or blank after trimming, and no key file or an unknown home directory), each built `jev-*` shall read stdin to EOF, answer a live request with `pass` and no context, and make no call and no write; a non-blank variable shall take precedence over the file; a present but unusable key file shall give `warn` `jev-error` with its fixed cause; replay shall skip the key lookup and reject `jev: null` without a call; `jev-calibrate` shall exit 2 without a usable key or a home directory. | `extensions/jev/semantic.TestOptOut`, `extensions/jev/semantic.TestKeyFile`, `extensions/internal/jev.TestKeyAbsent`, `extensions/internal/jev.TestKeyEnvFirst`, `extensions/internal/jev.TestKeyFile`, `extensions/internal/jev.TestKeyFileBlank`, `extensions/internal/jev.TestKeyFileFIFO`, `extensions/internal/jev.TestKeyFileNotOwned`, `extensions/internal/jev.TestKeyFileNotRegular`, `extensions/internal/jev.TestKeyFileShared`, `extensions/internal/jev.TestKeyFileSize`, `extensions/internal/jev.TestKeyFileSymlink`, `extensions/internal/jev.TestKeyFileSymlinkShared`, `extensions/internal/jev.TestKeyFileUnreadable`, `extensions/internal/jev.TestKeyPath`, `extensions/internal/jev.TestParseRequest`, `extensions/jev/cmd/jev-calibrate.TestRunWithoutKey`, `extensions/jev/cmd/jev-calibrate.TestRunUnusableKeyFile`, `extensions/jev/cmd/jev-calibrate.TestRunWithoutHome` (classify's opt-out is CLS-1) |
-| JEV-2 | If Jev fails or answers malformed, then the client shall leave the questions unassessed on a transient or too-large outcome, give `warn` `jev-error` on a persistent one (a partial HTTP 400 body included) with the action for 401 and 403, classify a non-200 at its headers (a stalled 401 body included) and follow no redirect, keep a valid answer beside a missing or invalid sibling, and omit response body contents from its output. | `extensions/internal/jev.TestClientErrors`, `extensions/internal/jev.TestClientStatusAtHeaders`, `extensions/internal/jev.TestClientMalformedRedirectAndStalled400`, `extensions/internal/jev.TestValidatePerAnswer`, `extensions/jev/semantic.TestFailures`, `extensions/jev/semantic.TestPartialAnswer` |
+| JEV-2 | If Jev fails or answers malformed, then the client shall leave the questions unassessed on a transient or too-large outcome and give `warn` `jev-error` with the action (for 401 and 403, the key source) on a persistent one; it shall classify a non-200 at its headers (a stalled 401 body included) except HTTP 400, which is too large when the up to 64 KiB of body received, before a stall or read error included, contain `max_tokens_exceeded` and persistent otherwise; it shall follow no redirect, keep a valid answer beside a missing or invalid sibling, and omit response body contents from its output. | `extensions/internal/jev.TestClientErrors`, `extensions/internal/jev.TestClientStatusAtHeaders`, `extensions/internal/jev.TestClientMalformedRedirectAndStalled400`, `extensions/internal/jev.TestValidatePerAnswer`, `extensions/jev/semantic.TestFailures`, `extensions/jev/semantic.TestPartialAnswer` |
 | JEV-3 | Packing shall use the budget 48 KiB less the fixed fields, split an oversize unit into ordered parts measured in their complete encoded state, keep questions ≤ 16 KiB per request and leave a question over 16 KiB by itself unasked, send input that fits whole even under a 1 KiB budget, and, when splitting is needed, send nothing under a 1 KiB unit budget and leave unsent a unit whose smallest part cannot fit, losing no unit without a disposition; with unit questions it shall never split, encode each unit's fields in order, ask each unit question only on the request carrying its unit, close a request at whichever budget its next unit would pass first, and give every unit exactly one disposition. | `extensions/internal/jev.TestPack`, `extensions/internal/jev.TestPackUnits`, `extensions/internal/jev.TestPackOversizeQuestion` |
-| JEV-4 | `jev-semantic` shall stop at its work deadline (budget 10 s, reserve 0.5 s), report the rest unassessed (a slow git as `preparation deadline`, judged before its exit code), keep answered batches, and answer within its budget; a result packed into many requests shall be accepted by core as its own; a response shall stay under 512 KiB with `jev-omitted`, its context lines cut to 1,000 bytes and the context ending in the omission marker when cut; core's shorter stage deadline shall give its own synthetic `warn`. | `extensions/jev/semantic.TestBudget`, `extensions/jev/semantic.TestReserve`, `extensions/jev/semantic.TestManyBatches`, `extensions/internal/jev.TestResponseBound`, `internal/ext.TestRunStageDeadline` (the core runner with a generic extension, not a Jev binary) |
+| JEV-4 | Once stdin has reached EOF, `jev-semantic` shall stop its work at its work deadline (budget 10 s from the start of handling, reserve 0.5 s), report the rest unassessed (a slow git as `preparation deadline`, judged before its exit code) and keep answered batches; a result packed into many requests shall be accepted by core as its own; when findings overflow the 512 KiB response bound they shall end in one `jev-omitted` count, each context line shall be cut to 1,000 bytes, and lines past the 64 KiB context bound shall become the omission marker; core's shorter stage deadline shall give its own synthetic `warn`. | `extensions/jev/semantic.TestBudget`, `extensions/jev/semantic.TestReserve`, `extensions/jev/semantic.TestManyBatches`, `extensions/internal/jev.TestResponseBound`, `internal/ext.TestRunStageDeadline` (the core runner with a generic extension, not a Jev binary; no test bounds the whole process, whose stdin read has no deadline) |
 | JEV-5 | `jev-semantic` shall answer invalid stdin with `warn`, and another stage, an empty range or a range whose diff has no files with `pass` and no request; results shall assemble in unit order under out-of-order completion. | `extensions/jev/semantic.TestNothingToAsk`, `extensions/internal/jev.TestOrder` |
 | JEV-6 | `jev-semantic` shall build identical bodies under the config variants system, global, `GIT_CONFIG_PARAMETERS`, repository-local `diff.suppressBlankEmpty`, `diff.noprefix`, `diff.relative`, `diff.indentHeuristic` on a patch whose hunks move, `core.abbrev` and `diff.orderFile`, ask `unsupported_claim` only when the whole PR fits one request, and answer `warn` before any request on a git failure. | `extensions/jev/semantic.TestState` |
 | JEV-7 | A probability just below, at and above the cutoff shall decide pass, hit, hit; a disabled decision shall never flag; `jev-semantic` shall never `block`. | `extensions/jev/semantic.TestDecision` |

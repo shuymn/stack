@@ -19,11 +19,13 @@ The observe file is `~/.local/state/stack/observe/latest.json` (its schema is ob
 | unreadable, not valid JSON, an unknown `version`, an unparsable window, or `window.until` more than 5 min after the clock | `warn`, finding `jev-error` (`where` `observe`) | not written |
 | fresh | the run below | publication attempted ([Publication](#publication)) |
 
-Its `owner-reply` items follow observe's rule: a reply of at most 300 characters after an assistant turn. A fresh
-file with no `owner-reply` item is a week with nothing to ask: no request is sent, and publication of the empty
-report is attempted like any other, so an older report never stands for the current week. The answer is `pass` when
-the report is published or dropped because a newer one stands, and `warn` `latest-not-written` when publication
-fails (a busy lock included).
+Its `owner-reply` items follow observe's rule: a reply of at most 300 characters after an assistant turn. For a
+`cycle` request with a usable key or valid replay inputs, a fresh file with no `owner-reply` item is a week with
+nothing to ask: no request is sent, and publication of the empty report is attempted like any other, so that an
+older report does not stand for the current week. The answer is `pass` when the report is published (with its
+summary and coverage lines) or dropped because a newer one stands (the drop notice only), and `warn`
+`latest-not-written` when publication fails, which leaves any older report in place. Without a key the live request
+answers `pass` with no context before the file is read ([`jev.md`](jev.md#request-handling)).
 
 The report always goes to `~/.local/state/stack/jev-classify/latest.json` under the caller's home directory, in
 replay too: an offline `--replay` of a classify fixture publishes its report there under the same rules.
@@ -64,12 +66,14 @@ Outcomes:
 - the per-run locator query failing (a non-zero exit, a diagnostic on stderr, unusable output, or output over the
   256 MiB cap per query) → every T3 item `unresolved` (`sqlite3 failed`); a thread query failing → that thread's
   items only;
-- the cwd query failing in those ways → T3 items still classified, their duplicate check `unassessed`
-  (`cwd unknown`);
-- any T3 query still running 0.2 s before the work deadline is killed and ends preparation for the whole run, the
-  cwd query included after items resolved: nothing is sent, and the items not already `unresolved` are
-  `unevaluated` (`preparation deadline`, [Order and deadline](#order-and-deadline));
-- transcripts are unaffected by T3 failures.
+- the cwd query failing in those ways → T3 items still classified; a qualified T3 item's duplicate check is then
+  `unassessed` (`cwd unknown`) while the duplicate check is enabled, and `duplicate check disabled` otherwise (the
+  shipped setting);
+- these ordinary T3 query failures leave transcript items unaffected;
+- a T3 query timeout is different: any T3 query still running 0.2 s before the work deadline is killed and ends
+  preparation for the whole run, the cwd query included after items resolved, so nothing is sent and every item not
+  already `unresolved`, transcript items included, is `unevaluated` (`preparation deadline`,
+  [Order and deadline](#order-and-deadline)).
 
 Anything the walk below cannot attribute is `unresolved` with its reason, never attached to another turn.
 
@@ -451,8 +455,8 @@ top-level fixture field, as semantic's `repo`:
 | ID | Claim (EARS) | Tests |
 |---|---|---|
 | CLS-1 | While no key is available, `jev-classify` shall answer a live `cycle` request carrying a fresh observe file with resolvable items with `pass` and no context, and send no request and write no report, ledger line or context; a present but unusable key file shall give `warn` with no request and no report, and replay shall never look the key up. | `extensions/jev/classify.TestOptOut`, `extensions/jev/classify.TestKeyFile` |
-| CLS-2 | `jev-classify` shall stop at its work deadline: a deadline in preparation, a T3 query cut by it included, sends nothing (items already `unresolved` keep their reason, every other item is `unevaluated`, `preparation deadline`); a deadline during a later `kind_` group keeps the newer items checked and leaves the older ones `unevaluated`; a deadline during a group's `dup_` requests leaves its qualified items `unassessed` (`deadline`) and listed; each with `complete: false` and the report written within the reserve; a report lock released just before its cutoff publishes before the process deadline, and one held past it answers `latest-not-written` (`report lock busy`) before the process deadline. | `extensions/jev/classify.TestBudget` (no test bounds the temp-file write, the existing-report read or the rename) |
-| CLS-3 | When a request with a fresh observe file has no `owner-reply` item, `jev-classify` shall send no request, name any coverage gap in its context, and attempt to publish its empty report: it shall answer `pass` when the report is published or dropped because a newer report stands, and `warn` `latest-not-written` when publication fails. | `extensions/jev/classify.TestNothingToAsk`, `extensions/jev/classify.TestContext`, `extensions/jev/classify.TestPublish`, `extensions/jev/classify.TestBudget` (the busy lock, on the publication path every week shares; the empty-week runs use replay inputs, and none runs the live key path) |
+| CLS-2 | `jev-classify` shall stop at its work deadline: a deadline in preparation, a T3 query cut by it included, sends nothing (items already `unresolved` keep their reason, every other item is `unevaluated`, `preparation deadline`); a deadline during a later `kind_` group keeps the newer items checked and leaves the older ones `unevaluated`; a deadline during a group's `dup_` requests leaves its qualified items `unassessed` (`deadline`) and listed; each with `complete: false`, and in the exercised cases the report is published before the process deadline; a report lock released just before its cutoff publishes before the process deadline, and one held past it answers `latest-not-written` (`report lock busy`) before the process deadline. | `extensions/jev/classify.TestBudget` (only lock acquisition has a cutoff: no test bounds the temp-file write, the existing-report read or the rename, which can outlast the reserve, fail publication or end in a drop) |
+| CLS-3 | When a valid `cycle` request with a usable key or valid replay inputs carries a fresh observe file with no `owner-reply` item, `jev-classify` shall send no request and attempt to publish its empty report: it shall answer `pass` with its summary and coverage lines when the report is published, `pass` with the drop notice only when a newer report stands, and `warn` `latest-not-written` when publication fails, leaving any older report in place. | `extensions/jev/classify.TestNothingToAsk`, `extensions/jev/classify.TestContext`, `extensions/jev/classify.TestPublish`, `extensions/jev/classify.TestBudget` (the busy lock, on the publication path every week shares; the empty-week runs use replay inputs, and none runs the live key path) |
 | CLS-4 | `jev-classify` shall qualify an item on the summed probability at the cutoff (just below, at and above), take the larger label as kind and `correction` on a tie, send no `kind_` request when qualification is disabled and no `dup_` request when the duplicate decision is, and still write the report. | `extensions/jev/classify.TestDecision` |
 | CLS-5 | Every `fixed` classify fixture and every recorded `cal` one shall, through the built binaries, give exactly one self-answered result with its `expect` status and `want` (`cal`: exact findings, context and the report; `fixed`: the [fixed-fixture matching](jev-calibration.md#fixed-fixtures), `complete` and the context included), once with the key unset and once with a dummy key and an endpoint that fails the test on any request; a fixture with the records its replay consumes deleted shall fail its `want`, and so shall a fixture that asks a `dup_` question with one consumed `dup_` record deleted alone. | `extensions/jev/classify.TestFixtures` (`fixture`: `fixtures/jev/classify`; records the build never asks for, such as a `cal` fixture's `dup_` union under a disabled duplicate check, are not deleted, and a fixture that consumes no record skips the deletion check) |
 | CLS-6 | `jev-classify` shall resolve both locator forms as [Resolution](#resolution) and [Turn boundary](#turn-boundary) state (T3 locators formed as observe forms them, thread and message IDs holding `:`, numeric and `null` payload IDs, observe's line numbering and owner provenance, the excerpt and timestamp check, and each query failure's outcome), asserting the exact `owner` and `assistant` sent, and report each unresolved item with its reason; the T3 queries shall run read-only through `sqlite3` with the stated outcomes for a failure, a diagnostic at exit 0, unusable output and a timeout, and the real SQL shall resolve IDs holding `:`, numeric and `null` payload IDs and ambiguous locators. | `extensions/jev/classify.TestResolve`, `extensions/jev/classify.TestResolveChanged`, `extensions/jev/classify.TestResolveFailures`, `extensions/jev/classify.TestLocators`, `extensions/jev/classify.TestT3`, `extensions/jev/classify.TestT3RealSQLite` (with `CI=true` on Linux and macOS a missing `sqlite3` fails rather than skips; no test asserts the 256 MiB output cap) |
