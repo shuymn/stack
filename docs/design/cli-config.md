@@ -27,7 +27,7 @@ stack --version [--json]
 | `hook claude session-start` | every SessionStart event: exports `STACK_SESSION_ID` through `CLAUDE_ENV_FILE` when provided; on `compact` only: restores the session's kits, a detected worker and the handover, then runs the `entry` stage | [`compaction.md`](compaction.md#compact-restore) |
 | `hook claude session-start-references` | on `compact` only: restores the active references the session's kits declare, within its own budget | [`compaction.md`](compaction.md#active-references) |
 | `hook claude pre-tool-use` | denies a raw `gh pr merge` and its `gh api` merge forms only | [`guard.md`](guard.md#raw-merge) |
-| `pr merge` | merges the checked head SHA after its checks pass; runs `[merge].message_checks` on `--subject`/`--body` before any `gh` call; runs the `merged` stage after a verified merge | [`phase2-core.md` §4.4](phase2-core.md#44-stack-pr-merge-pr-head-sha---merge--squash--rebase---delete-branch---subject-s---body-b---allow-no-checks---auto), [`core-stages.md` §4.2](core-stages.md#42-stack-pr-merge-and-the-merged-stage) |
+| `pr merge` | merges the checked head SHA after its checks pass; runs `[merge].message_checks` on `--subject`/`--body` before any `gh` call; runs the `merged` stage after a verified merge | [`merge.md`](merge.md) |
 | `run <stage>` | runs the extensions of a stage and prints the aggregate | [`extensions.md`](extensions.md#stack-run) |
 | `--version [--json]` | prints the version | [Version JSON](#version-json) |
 
@@ -141,7 +141,7 @@ Keys:
 - `[merge].message_checks`: the outbound extensions `stack pr merge` requires for `--subject`/`--body`. It is
   separate from `[stages].outbound`, and every name in it is required: `stack pr merge --subject/--body` refuses
   before any `gh` call when one is missing, fails or blocks. With the default `[]` nothing runs
-  ([`core-stages.md` §4.2](core-stages.md#42-stack-pr-merge-and-the-merged-stage)).
+  ([`merge.md`](merge.md#message-checks)).
 
 Paths in `config.toml` (`[kit].root`, `[worker].body`, `[handover]` values) expand `~` as [Paths](#paths) states; a
 relative result is taken against the config file's directory, so it does not depend on the working directory, and

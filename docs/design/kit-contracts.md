@@ -20,9 +20,7 @@ Moved to [kits.md#decisions](kits.md#decisions).
 
 ### 3.2 The audit-due line names no dir
 
-Keep the line stable: its consumer matches the text, so adding the kit dir would break it, and would put a local
-absolute path into merge output that may be pasted into public text. The consumer resolves the dir as
-`core-stages.md` §4.7 states.
+Moved to [audit-due.md#decisions](audit-due.md#decisions).
 
 ## 4. Warning about ignored attention items
 
@@ -52,11 +50,8 @@ reader outside `shuymn/dotfiles` needs the summary or `stack` gains its own sche
 ## 6. Accepted limits
 
 The limits on ignored items and lockless reads moved to
-[kits.md#accepted-limits](kits.md#accepted-limits).
-
-| Limit | Why it does not harm the purpose |
-|---|---|
-| The due line names a dotfiles agent | it is matched text; its meaning is stated without depending on that agent |
+[kits.md#accepted-limits](kits.md#accepted-limits), the limit on the due line to
+[audit-due.md#accepted-limits](audit-due.md#accepted-limits).
 
 ## 7. Acceptance criteria
 
@@ -67,7 +62,7 @@ The limits on ignored items and lockless reads moved to
 | A1 | Moved to [kits.md](kits.md#contract-checks) KIT-4. | | | |
 | A2 | Moved to [kits.md](kits.md#contract-checks) KIT-5 (`kit open`) and [compaction.md](compaction.md#contract-checks) CMP-4 (compaction). | | | |
 | A3 | Moved to [kits.md](kits.md#contract-checks) KIT-1. | | | |
-| A4 | The due line's `<slug>` names the kit dir under the root the merge used. | #69 item 4 | as `core-stages.md` P14 | `core-stages.md` P14 |
+| A4 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-6. | | | |
 | A5 | `stack` docs carry no steward report format or dispatch rule. | #69 item 5 | the docs only point to `shuymn/dotfiles` for them | review the changed docs for a report length, a report or evidence format, or when and how steward is started |
 | A6 | Each related artifact points to the contract maintained by its code owner, with when to revisit that decision and which changes need the owner's decision. | #69 open questions | §5 | follow the links in §5 and read each subsection's revisit and owner-decision sentence |
 
@@ -79,6 +74,6 @@ The limits on ignored items and lockless reads moved to
 | L2 | Moved to [kits.md](kits.md#contract-checks) KIT-5. | | |
 | L3 | Moved to [compaction.md](compaction.md#contract-checks) CMP-4. | | |
 | L4 | Moved to [kits.md](kits.md#contract-checks) KIT-1. | | |
-| L5 | Verify the due-line context and its placement after `MERGED` as specified in `core-stages.md` §4.7. | §3.2 | `auditdue.TestK`, `auditdue.TestStateUnchanged` (the context), `merge.TestMergedStage` (printing after `MERGED`) |
+| L5 | Moved to [audit-due.md](audit-due.md#contract-checks) AUD-5 (the due-line context) and [merge.md](merge.md#contract-checks) MRG-6 (its placement after `MERGED`). | | |
 | L6 | Moved to [extensions.md](extensions.md#contract-checks) EXT-3. | | |
 | L7 | Each contract shall be stated once, and the docs shall add no local path (the `public-text` rule of this public repository). | [kits.md](kits.md#artifacts-and-owners); AGENTS.md | [kits.md](kits.md#artifacts-and-owners) read against the sections it names; `stack-public check <base>..<head>` on the review range passes (POSIX and Windows home paths, private terms) |

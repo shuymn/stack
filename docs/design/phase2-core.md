@@ -163,72 +163,8 @@ Moved to [guard.md](guard.md): [Two hooks](guard.md#two-hooks),
 
 ### 4.4 `stack pr merge <pr> <head-sha> [--merge|--squash|--rebase] [--delete-branch] [--subject S] [--body B] [--allow-no-checks] [--auto]`
 
-Ports `~/.claude/bin/merge-pr` minus the owner-only list (`merge-pr:82-159,178-183`). Run
-inside a checkout of the PR's repo; allowed from agent worktrees too (approval is the caller's duty). Step 1 failures
-exit 2; later refusals exit 1 with a one-line reason on stderr.
-
-1. `<pr>` decimal; `<head-sha>` 7–40 hex (`merge-pr:21-22`); `GH_REPO` unset (`merge-pr:23`); at most one method;
-   `--subject`/`--body` contain no `publictext` local path and no configured private term.
-2. `git rev-parse --show-toplevel`; running inside a checkout is a precondition, so when it fails or prints nothing
-   (e.g. started in the `.git` directory) the merge is refused before any `gh` call. `gh` runs with this cwd
-   throughout.
-3. `gh pr view <pr> --json headRefOid,baseRefName,state,isDraft,mergeable`, retried 5× at 3 s while
-   `mergeable == UNKNOWN` (`merge-pr:42-46`); `headRefOid` starts with `<head-sha>`; `OPEN`; not draft;
-   `MERGEABLE`. From here on the **full** `headRefOid` (`H`) is the checked SHA.
-4. Method: given, or the single one `gh repo view --json nameWithOwner,mergeCommitAllowed,squashMergeAllowed,rebaseMergeAllowed`
-   allows (`merge-pr:54-61`).
-5. Non-squash: no `fixup!`/`amend!`/`squash!` headline in `gh pr view <pr> --json commits` (`merge-pr:62-67`).
-6. `<root>/.claude/merge-check <pr> <H>`: absent → continue; present but not runnable on this OS (incl. a
-   non-executable file on Unix) → refuse; non-zero → refuse (`merge-pr:69-71`). A placed check is treated as
-   required; legacy skipped a non-executable one.
-7. `gh api graphql … isMergeQueueEnabled` must be `false` (`merge-pr:173-176`).
-8. Checks of `H`, read last, right before the merge, so a rerun during the earlier steps is seen: `gh api graphql`
-   with `repository(owner,name){ object(oid: H){ ... on Commit { oid statusCheckRollup { contexts(first: 100, after: $c) { totalCount pageInfo nodes { CheckRun{name status
-   conclusion} StatusContext{context state} } } } } } }`, paging to the end. The response `oid` must equal `H`. Every
-   CheckRun must be `COMPLETED` with conclusion `SUCCESS`, `NEUTRAL` or `SKIPPED`; every StatusContext `SUCCESS`.
-   A confirmed empty set (commit found, rollup `null` or `totalCount 0`) refuses unless `--allow-no-checks`; any query
-   error refuses. Chosen over `gh pr checks` (reads whatever head the PR has at that moment and returns no SHA) and
-   over REST `commits/{sha}/check-runs` + `/status` (two paginated calls) because one query is pinned to `H` and
-   covers both check runs and commit statuses (`merge-pr:161-170`).
-9. Without `--auto`: `gh pr merge <pr> <method> --match-head-commit H [--delete-branch] [--subject S] [--body B]`; GitHub rejects the
-   merge if the head moved after step 8. Then, **whatever its exit code**, read back
-   `gh pr view <pr> --json state,headRefOid,mergeCommit` (`merge-pr:189-207`) on its own 30 s deadline, also when
-   SIGINT/SIGTERM (which cancel the context and kill the running child) arrived after `gh pr merge` started.
-   `MERGED`, `headRefOid == H` and a merge OID that is a full SHA (40 or 64 lower-case hex) → stdout
-   `MERGED <H> <merge-oid>`, exit 0, plus a stderr note if `gh pr merge` exited non-zero (e.g. branch deletion failed
-   after the merge), so the caller does not retry. `OPEN` → exit 1, not merged. A failed read-back or any other
-   state → exit 1 with `result unknown — check the PR before retrying`, never an invitation to retry.
-
-10. `--auto` (for repositories whose rules only let GitHub merge after merge intent, e.g. a required status that an
-   automerge gate posts on `auto_merge_enabled`; an admin bypass is not used). Steps 1–8 run unchanged, and step 3
-   also reads `autoMergeRequest`: one already active at preflight (e.g. the owner's) is refused. No lock: callers
-   must not run concurrent `--auto` attempts on the same PR. Then `gh pr merge <pr> <method> --auto --match-head-commit H …`: gh either merges
-   directly (merge state `CLEAN`/`HAS_HOOKS`/`UNSTABLE`) or enables auto-merge, both with `expectedHeadOid: H`, so a
-   head other than `H` at submission is rejected by GitHub. Read-back decides the outcome, never gh's exit code:
-   - Every read here fetches `state`, `headRefOid`, `mergeCommit` and `autoMergeRequest` (explicit `null` = none;
-     a missing field is unreadable). Read immediately after gh returns (any exit code, also after a cancel), then every 20 s, under one absolute 15-minute deadline that
-     also bounds each read; an unreadable or malformed read is retried within the deadline (`merge-pr:185-198`).
-   - `MERGED` + `H` + full merge OID → `MERGED <H> <oid>`, exit 0 (stderr note on a non-zero gh, as in step 9).
-   - `MERGED` with another head → exit 1 naming both SHAs: inspect the PR (a merge cannot be undone).
-   - Stop conditions, checked after a read that is not a merge: a non-zero gh exit; `OPEN` on `H` with no
-     `autoMergeRequest` (nothing will merge it); a head other than `H` while `OPEN`; `CLOSED`; the deadline; or
-     SIGINT/SIGTERM after gh started. Each attempts `gh pr merge <pr> --disable-auto` on a fresh 30 s context, then read back
-     once more on its own 30 s deadline, whatever the disable returned. That read wins: `MERGED` is judged as above;
-     `OPEN` with no `autoMergeRequest` → exit 1 `not merged; auto-merge disabled`; anything else →
-     exit 1 `result unknown — auto-merge may still be enabled; check the PR before retrying`.
-   - `--delete-branch` acts only on gh's direct-merge path; after a deferred merge the branch is left to the
-     repository's auto-delete setting.
-
-   **Accepted gap:** while auto-merge is active, GitHub can merge a later head that a writer pushed; GitHub disables
-   auto-merge only on a push by a user without write access, and the gate re-evaluates the new head. Accepted because
-   in this owner's repositories only the owner, their agents and their bots push to PR branches, the first read that
-   sees a moved head triggers a disable attempt, and a merge of any other head is reported as a failure. Step 8 is a snapshot
-   of the contexts already on `H`; GitHub enforces the required contexts at merge time. If a gate run already posted
-   failure on `H`, rerun the failed CI and the gate for `H` (or push a new head) before retrying. The raw-merge rule
-   keeps denying `gh pr merge --auto` and `enablePullRequestAutoMerge` outside `stack pr merge`.
-
-No config needed. Not done: owner-only list, chezmoi lookup, shallow-unshallow, base-moved recheck (all served the
-list), and the delegated-worktree refusal.
+Moved to [merge.md](merge.md): [Role](merge.md#role), [Steps](merge.md#steps), [`--auto`](merge.md#--auto) and
+[Accepted gaps](merge.md#accepted-gaps).
 
 ### 4.5 `stack check public <base>..<head> [--title-file F] [--body-file F] [--branch B]`
 
@@ -369,7 +305,7 @@ those callers.
 | P10 | Moved to [compaction.md](compaction.md#contract-checks) CMP-2. | | | |
 | P11 | Moved to [compaction.md](compaction.md#contract-checks) CMP-3. | | | |
 | P12 | Moved to [public-check.md](public-check.md#contract-checks) PUB-2 (the scan) and PUB-4 (CLI exit codes). | | | |
-| P13 | When `pr merge` merges without `--auto`, it shall merge only the checked full head SHA, after every check of that SHA passed (or none exist and `--allow-no-checks` is given) and `.claude/merge-check` is absent or passed; with `--auto`, steps 1–8 shall check that SHA, the submission shall require it, and success shall require a verified merge of it; a merge of any other head (GitHub cannot pin the head it later merges while auto-merge is active) is reported as a failure (§4.4 step 10). | §3 | stdout `MERGED <H> …`; refusals exit 1 | scratch GitHub repo PR: stale SHA, failing check, no checks without the flag, refusing merge-check, then success; `--auto`: a dotfiles PR whose gate status is absent until auto-merge is enabled merges `H` |
+| P13 | Moved to [merge.md](merge.md#contract-checks) MRG-1 (refusals) and MRG-5 (`--auto`). | | | |
 | P14 | Moved to [guard.md](guard.md#contract-checks) GRD-6. | | | |
 | P15 | Moved to [extensions.md](extensions.md#contract-checks) EXT-7. | | | |
 | P16 | Moved to [extensions.md](extensions.md#contract-checks) EXT-2 (block) and EXT-5 (malformed or timed-out output). | | | |
@@ -408,12 +344,12 @@ those callers.
 | C20 | Moved to [compaction.md](compaction.md#contract-checks) CMP-3. | | |
 | C21 | Moved to [extensions.md](extensions.md#contract-checks) EXT-5. | | |
 | C22 | Moved to [extensions.md](extensions.md#contract-checks) EXT-6. | | |
-| C23 | If any pre-merge step fails, then `pr merge` shall not invoke `gh pr merge`. | `merge.TestRefusals` (argv log) | one fake scenario per step; checks query OID ≠ `H` refuses; confirmed-empty vs query-error distinguished |
-| C24 | On success `pr merge` shall merge the full checked SHA with the chosen method. | `merge.TestMerge` | argv has `--match-head-commit <full H>`, method; checks query used `H`; stdout `MERGED <H> <oid>` |
-| C25 | `pr merge` shall treat `.claude/merge-check` absent as pass, and not runnable or non-zero as refusal. | `merge.TestMergeCheck` | three separate cases |
-| C26 | When `gh pr merge` exits non-zero, `pr merge` shall read back and report merged only for `MERGED` + `H` + merge OID; it shall refuse `--subject/--body` with a local path. | `merge.TestReadback`, `merge.TestMessageLocalPath` | exit 0 + stderr note vs exit 1; empty or non-SHA merge OID → exit 1 |
+| C23 | Moved to [merge.md](merge.md#contract-checks) MRG-1. | | |
+| C24 | Moved to [merge.md](merge.md#contract-checks) MRG-2. | | |
+| C25 | Moved to [merge.md](merge.md#contract-checks) MRG-3. | | |
+| C26 | Moved to [merge.md](merge.md#contract-checks) MRG-4 (read-back); the message clause is superseded by MRG-9. | | |
 | C27 | Removed command: [cli-config.md](cli-config.md#contract-checks) CFG-7. | | |
-| C28 | When `--auto` is given, `pr merge` shall send `--auto --match-head-commit <full H>` only after steps 1–8 pass (and no auto-merge request is active), report success only for a read-back of `MERGED` + `H` + full merge OID, and on every stop condition attempt to disable auto-merge and decide by a final read-back. | `merge.TestAuto` | fake gh, injected clock, no real sleeps; exact exit code, stdout and argv order for: existing request refused; immediate merge; delayed merge; non-zero gh then verified merge; non-zero gh then open → disable without polling; open on `H` with no request → stop; merged other head; moved head → disable; `CLOSED`; unreadable polls to the deadline; disable fails then `OPEN` + `null` → not merged, then active or unreadable request → unknown, then `MERGED` `H` → success; cancel → disable |
+| C28 | Moved to [merge.md](merge.md#contract-checks) MRG-5. | | |
 | C29 | Moved to [compaction.md](compaction.md#contract-checks) CMP-7. | | |
 | C30 | Moved to [compaction.md](compaction.md#contract-checks) CMP-8. | | |
 | C31 | Moved to [compaction.md](compaction.md#contract-checks) CMP-8. | | |

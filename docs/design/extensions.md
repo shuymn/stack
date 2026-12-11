@@ -178,7 +178,7 @@ the response, the exit code is ignored: a valid `block` counts even with a non-z
   runner deadline is less than 1 s away ([`compaction.md`](compaction.md#entry-at-compaction)).
 - **`merged` run by `pr merge`:** the 10 s include request preparation, and the runner's deadline is the stage's end
   less the pipe-reaping allowance, so reaping ends about at the stage's end, later by the operating system's kill
-  and wait latency ([`core-stages.md` §4.2](core-stages.md#42-stack-pr-merge-and-the-merged-stage)).
+  and wait latency ([`merge.md`](merge.md#the-merged-stage-at-pr-merge)).
 
 ## Aggregation and exit codes
 
