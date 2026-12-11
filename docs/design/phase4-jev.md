@@ -104,7 +104,7 @@ The reserve covers the response and classify's file. Children get a 0.2 s pipe w
 work deadline, so killing git and reaping its pipes fit inside the budget. The response stays under 512 KiB, half core's 1 MiB stdout limit
 (`internal/ext/ext.go:211`): further findings become one `jev-omitted` count, context lines are cut with a marker.
 Core's stage deadlines and its synthetic `warn` for a child it cuts, which differs from a self-answered partial
-result, are separate: [`extensions.md`](extensions.md#limits-and-failures), with the deadline of entry at compaction in `core-stages.md` §4.3.
+result, are separate: [`extensions.md`](extensions.md#limits-and-failures), with the deadline of entry at compaction in [`compaction.md`](compaction.md#entry-at-compaction).
 In a run of the default outbound selection (`public`, then `jev-semantic`), semantic gets what `public` leaves of the
 120 s window, and `public` stops its scan 100 s after its own start (`extensions/public/stage.go:29-40`). hiden's
 caller runs `--ext jev-semantic` alone (below), so semantic starts at the beginning of the window. At compaction the
@@ -162,7 +162,7 @@ signal cannot establish whether the reference was read before that step.
 
 **Prerequisite.** A kit counts only when compaction restores, in that kit's `orchestrator-attention-items`
 block, the orchestrator rule to re-read, after compaction, the hiden reference of the step in progress. hiden
-supplies and words the rule; [`phase2-core.md` §4.1.1](phase2-core.md#411-kit-context-renderer-shared-with-compact-restore)
+supplies and words the rule; [`kits.md`](kits.md#attention-items)
 defines the format. **Trigger:** two distinct
 cases, recorded in two separate retrospectives, of a step run after compaction in such a kit whose rule lives in that
 step's hiden reference, where that reference was not read between the compact boundary and the step's first action (a read after that
@@ -175,7 +175,7 @@ reference of the step in progress, `none` when the state does not identify one.
 
 **Delivered references.** A case is excluded from the trigger only when the expected reference arrived whole before
 the step's first action: an `<active-reference>` block of the second compact output
-([`phase2-core.md` §4.2.1](phase2-core.md#421-stack-hook-claude-session-start-references)), not cut, omitted or
+([`compaction.md`](compaction.md#active-references)), not cut, omitted or
 skipped; a block whose body ends with a `[...cut N chars]` line counts as cut. A reference that arrived in any other
 form still counts as unread until it is read.
 
@@ -220,7 +220,7 @@ form still counts as unread until it is read.
 - *Placement.* `kit open` prints the kit before the router result. On compaction, core restores the kit, boards and
   handover first, then allocates space for the router and displays it between the boards and handover. The router
   never displaces restored content. Core may show the block whole, cut it, show an omission marker or log the drop,
-  per [core entry placement](core-stages.md#43-entry-at-compaction). A cut can end inside a path.
+  per [core entry placement](compaction.md#entry-at-compaction). A cut can end inside a path.
 - *Deadlines.* Use the router and core deadlines in §3.1. If the router's own deadline comes first, it returns any
   pointers already found. Core's shorter deadline produces its timeout `warn`. If core skips entry before launch,
   `[entry skipped: deadline]` appears when it fits.

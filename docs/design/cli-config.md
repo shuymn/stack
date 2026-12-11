@@ -22,10 +22,10 @@ stack --version [--json]
 
 | Command | Does | Contract |
 |---|---|---|
-| `kit open <slug>` | records `<slug>` in the session's kit list (through `STACK_SESSION_ID`), prints the kit context, then runs the `entry` stage | [`phase2-core.md` §4.1](phase2-core.md#41-stack-kit-open-slug--stack-kit-close-slug) |
-| `kit close <slug>` | removes `<slug>` from the session's kit list, so a finished kit is not restored after compaction | [`phase2-core.md` §4.1](phase2-core.md#41-stack-kit-open-slug--stack-kit-close-slug) |
-| `hook claude session-start` | every SessionStart event: exports `STACK_SESSION_ID` through `CLAUDE_ENV_FILE` when provided; on `compact` only: restores the session's kits, a detected worker and the handover, then runs the `entry` stage | [`phase2-core.md` §4.2](phase2-core.md#42-stack-hook-claude-session-start) |
-| `hook claude session-start-references` | on `compact` only: restores the active references the session's kits declare, within its own budget | [`phase2-core.md` §4.2.1](phase2-core.md#421-stack-hook-claude-session-start-references) |
+| `kit open <slug>` | records `<slug>` in the session's kit list (through `STACK_SESSION_ID`), prints the kit context, then runs the `entry` stage | [`kits.md`](kits.md#opening-and-closing-a-kit) |
+| `kit close <slug>` | removes `<slug>` from the session's kit list, so a finished kit is not restored after compaction | [`kits.md`](kits.md#opening-and-closing-a-kit) |
+| `hook claude session-start` | every SessionStart event: exports `STACK_SESSION_ID` through `CLAUDE_ENV_FILE` when provided; on `compact` only: restores the session's kits, a detected worker and the handover, then runs the `entry` stage | [`compaction.md`](compaction.md#compact-restore) |
+| `hook claude session-start-references` | on `compact` only: restores the active references the session's kits declare, within its own budget | [`compaction.md`](compaction.md#active-references) |
 | `hook claude pre-tool-use` | denies a raw `gh pr merge` and its `gh api` merge forms only | [`phase2-core.md` §4.3](phase2-core.md#43-stack-hook-claude-pre-tool-use), [`core-stages.md` §4.5](core-stages.md#45-stack-guard-bundled-hook) |
 | `pr merge` | merges the checked head SHA after its checks pass; runs `[merge].message_checks` on `--subject`/`--body` before any `gh` call; runs the `merged` stage after a verified merge | [`phase2-core.md` §4.4](phase2-core.md#44-stack-pr-merge-pr-head-sha---merge--squash--rebase---delete-branch---subject-s---body-b---allow-no-checks---auto), [`core-stages.md` §4.2](core-stages.md#42-stack-pr-merge-and-the-merged-stage) |
 | `run <stage>` | runs the extensions of a stage and prints the aggregate | [`extensions.md`](extensions.md#stack-run) |
@@ -128,13 +128,13 @@ Validation:
 Keys:
 
 - `[kit].root`: the kit root; kit dir `<root>/<slug>`. The kit layout is in
-  [`phase2-core.md` §2.1](phase2-core.md#21-paths-and-config-internalpaths-internalconfig).
+  [`kits.md`](kits.md#kit).
 - `[worker]`: how compaction detects a worker session and which body it restores
-  ([`phase2-core.md` §4.2](phase2-core.md#42-stack-hook-claude-session-start)).
+  ([`compaction.md`](compaction.md#worker-detection)).
 - `[handover]`: `ENV_VAR = "path"` entries in file order. The first active entry wins, so `T3CODE_THREAD_ID` beats
   `HERDR_ENV` with the defaults. An entry is active when its variable is non-empty, except `HERDR_ENV`, which is
   active only when exactly `1` (`HERDR_ENV=0` means no handover). Its file is rendered into the kit context
-  ([`phase2-core.md` §4.1.1](phase2-core.md#411-kit-context-renderer-shared-with-compact-restore)).
+  ([`kits.md`](kits.md#kit-context)).
 - `[stages].<stage>`: the extensions each stage runs, in order ([`extensions.md`](extensions.md#selection-and-discovery)).
   `[stages].outbound` is the selection for `stack run outbound`, where a missing extension is skipped; with nothing
   installed, `stack run outbound` lists `public` and `jev-semantic` under `skipped`.
@@ -161,7 +161,7 @@ Extensions keep their own settings beside it, and core reads none of them: `~/.c
 | Home | `$HOME`; `%USERPROFILE%` on Windows. A command that needs it and cannot find it exits 2. |
 | Config | `~/.config/stack/config.toml` |
 | State root | `~/.local/state/stack` |
-| Kit root and session kit lists | `[kit].root` and `~/.local/state/stack/sessions/` ([`phase2-core.md` §2.1](phase2-core.md#21-paths-and-config-internalpaths-internalconfig)) |
+| Kit root and session kit lists | `[kit].root` and `~/.local/state/stack/sessions/` ([`kits.md`](kits.md#kit), [session kit list](kits.md#session-kit-list)) |
 | Improve state | `~/.local/state/stack/improve/` (the weekly stamp `YYYY-Www`, lock and work trees) belongs to `stack-improve`; core writes nothing there |
 | Cycle summary | `~/.local/state/stack/cycle/` is reserved for the cycle job in `shuymn/dotfiles`, which owns its files and their format (`docs/stack-cycle.md` there); `stack` writes nothing there |
 

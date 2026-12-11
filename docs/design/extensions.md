@@ -124,9 +124,9 @@ Extensions get session identity and kits from core and never parse `config.toml`
 themselves. `outbound` and `cycle` requests carry no `kits`. Extensions ignore unknown fields. With `--replay`, the
 fixture's request object is sent as is.
 
-Session identity and the kit list are described in
-[`phase2-core.md` §4.1](phase2-core.md#41-stack-kit-open-slug--stack-kit-close-slug); the `entry` request at the
-compact restore in [`core-stages.md` §4.3](core-stages.md#43-entry-at-compaction).
+Session identity is described in [`compaction.md`](compaction.md#session-identity-export) and the kit list in
+[`kits.md`](kits.md#session-kit-list); the `entry` request at the compact restore in
+[`compaction.md`](compaction.md#entry-at-compaction).
 
 ## Response
 
@@ -162,7 +162,7 @@ the response, the exit code is ignored: a valid `block` counts even with a non-z
   bounds only the entry runner, not the restore's own reads and boards, the extension lookup or the output write;
   those rest on the restore's own I/O progressing and Claude Code draining the hook's stdout. The stage runs only
   with a restored kit and a non-empty `[stages].entry`, and leaves `[entry skipped: deadline]` if that fits when its
-  runner deadline is less than 1 s away ([`core-stages.md` §4.3](core-stages.md#43-entry-at-compaction)).
+  runner deadline is less than 1 s away ([`compaction.md`](compaction.md#entry-at-compaction)).
 - **`merged` run by `pr merge`:** the 10 s include request preparation, and the runner's deadline is the stage's end
   less the pipe-reaping allowance, so reaping ends about at the stage's end, later by the operating system's kill
   and wait latency ([`core-stages.md` §4.2](core-stages.md#42-stack-pr-merge-and-the-merged-stage)).
