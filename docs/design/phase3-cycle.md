@@ -121,7 +121,7 @@ Moved to [improve.md#decisions](improve.md#decisions).
 | ID | EARS claim | Test | Required assertions |
 |---|---|---|---|
 | K1 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-6. | | |
-| K2 | Non-test files under `extensions/` other than `extensions/guard` shall not import `internal/` (`extensions/guard` may import exactly `internal/shell`, `internal/powershell`, `internal/ghargs`, `internal/paths` and `internal/hookio`), and `cmd/`, `internal/` shall not import `extensions/`; extension tests may import `proctest` and `gittest`. | `golangci-lint` depguard in `scripts/test` | checked once in the PR: a scratch import in each forbidden direction fails lint, an extension test importing `proctest` passes |
+| K2 | Moved to [architecture.md](../architecture.md#contract-checks) ARC-2. | | |
 | O1 | Moved to [observe.md](observe.md#contract-checks) OBS-1. | | |
 | O2 | Moved to [observe.md](observe.md#contract-checks) OBS-2. | | |
 | O3 | Moved to [observe.md](observe.md#contract-checks) OBS-3. | | |
