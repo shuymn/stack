@@ -56,7 +56,7 @@ func cutoffIn(f *fixture, d time.Duration) time.Time {
 	return start.Add(cutoff)
 }
 
-// C4: compaction runs the entry stage once after the restore, within the hook's time and the
+// CMP-5: compaction runs the entry stage once after the restore, within the hook's time and the
 // budget, without changing the restore. Not parallel: it changes PATH.
 func TestCompactEntry(t *testing.T) {
 	t.Run("once with the restored kits and the payload's id, no git", func(t *testing.T) {
@@ -144,7 +144,7 @@ func cutByDeadline(ctx string) bool {
 		startCut.MatchString(ctx)
 }
 
-// C4: the entry stage at compaction runs only with time left and ends by the hook's cut-off,
+// CMP-5: the entry stage at compaction runs only with time left and ends by the hook's cut-off,
 // leaving the restore whole. Not parallel: it changes PATH.
 func TestCompactEntryDeadline(t *testing.T) {
 	t.Run("the deadline set at the check also bounds discovery", func(t *testing.T) {
@@ -339,7 +339,7 @@ func TestCompactEntryDeadline(t *testing.T) {
 	})
 }
 
-// C4: entry contexts take only the budget the restore left. Not parallel: it changes PATH.
+// CMP-5: entry contexts take only the budget the restore left. Not parallel: it changes PATH.
 func TestCompactEntryBudget(t *testing.T) {
 	t.Run("a long context is cut on a code-point boundary", func(t *testing.T) {
 		f := newFixture(t)

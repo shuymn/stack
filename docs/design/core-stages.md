@@ -29,7 +29,7 @@ Verdict per behaviour against R, U and S (§0.1). "Core" needs all three; one fa
 |---|---|---|---|---|
 | `STACK_SESSION_ID` export on every SessionStart (`internal/session/session.go:54-80`) | yes: every stage that needs the session (kits, `merged`) keys on it | yes: identity must be one value shared by core and every extension | yes: one env var, unchanged since v10 | **Core** |
 | `kit open/close`, `<id>.kits` store and lock (`internal/cli/kit.go:55-139`, `internal/kit/store.go:46-200`) | yes | yes: the record decides what compaction restores; a second writer would race the lock | yes | **Core** |
-| Compact restore contract (`docs/design/phase2-core.md` §4.2 steps 5–7, §4.2.1): what compaction restores (the session's kits, a detected worker's body and brief, the handover, the kits' boards; in a second hook output, the active references the kits declare), in which order and within each output's 9,500-char budget (`internal/session/session.go`, `internal/session/references.go`, `internal/session/budget.go`, `internal/kit/render.go`, `internal/kit/references.go`) | conditionally: a no-op without a kit or worker, required as soon as one exists, since compaction is where essence is lost (#28 comment) | yes: compaction runs inside a hook with a hard output limit; only the core sees the whole budget | yes | **Core** |
+| Compact restore contract ([`compaction.md`](compaction.md#budget) Budget, Output, Entry points compared, Active references): what compaction restores (the session's kits, a detected worker's body and brief, the handover, the kits' boards; in a second hook output, the active references the kits declare), in which order and within each output's 9,500-char budget (`internal/session/session.go`, `internal/session/references.go`, `internal/session/budget.go`, `internal/kit/render.go`, `internal/kit/references.go`) | conditionally: a no-op without a kit or worker, required as soon as one exists, since compaction is where essence is lost (#28 comment) | yes: compaction runs inside a hook with a hard output limit; only the core sees the whole budget | yes | **Core** |
 | Replaceable restore content: which state files a kit has (`NORTH.md`, `state.md`, `internal/kit/render.go:37`), the worker marker, agent types and body (`[worker]`), the handover files per environment (`[handover]`), each kit's board command, each kit's declared active references (`active-references.txt`) | no: each is the owner's choice | no | no: varies per user | **Config and kit files** read by the core contract; the built-in `-worktrees/agent-*` worker signal (`internal/session/session.go:214-260`) stays as the one non-configurable detection rule |
 | 3,000-byte `state.md` note (`internal/kit/render.go:24-25,123-126`) | no: a size number is not what diverts attention (#28 comment) | no | no: the threshold is policy | **Removed** (§5.3) |
 | Extension discovery, protocol, deadlines, aggregation (`internal/ext/ext.go:27-418`, `internal/ext/request.go`) | yes | yes: it is the contract | yes: evolution rule | **Core** |
@@ -143,52 +143,7 @@ Moved to [extensions.md#request](extensions.md#request).
 
 ### 4.3 `entry` at compaction
 
-Step 2 of `docs/design/phase2-core.md` §4.2 gains a last step: when at least one kit was restored, run
-`[stages].entry` once.
-
-- **Request:** reuses the restore's inputs: `STACK_SESSION_ID` set in the extensions' environment to the payload's
-  `session_id` (the line appended to `CLAUDE_ENV_FILE` does not reach this hook's own children, and an inherited
-  value may name another session), `kits` the list the restore read under the `.kits` lock (no second read), `repo`,
-  `prompt` and `range` `""`. No git call is made, so a slow repository cannot delay it.
-- **Time:** the hook has a cut-off 55 s after it started (Claude Code's `timeout: 60` less 5 s to format, encode and
-  write the output). The cut-off is only the basis of the entry runner's deadline. The restore has the limits of
-  `docs/design/phase2-core.md` §4.2: a 1 s wait for the `.kits` lock and a 40 s deadline on the context shared by
-  all boards, which stops launching boards and kills a running one (its pipe reaping and the next board's lookup
-  come after it, `internal/kit/render.go:374-390`). The restore's reads, the extension lookup and the output write
-  have no deadline (premise below). Once the restore is built, the stage's end is the earlier
-  of 10 s from its start and the cut-off, and the runner's deadline is that end less the runner's pipe-reaping
-  allowance (`proc.DefaultWaitDelay`, 2 s, `internal/proc/proc.go:29`; `internal/session/session.go:257-258`). The
-  allowance starts once the killed extension's own wait returns (`internal/proc/proc.go:313-335`), so an extension
-  that runs to the deadline and leaves a pipe open to a grandchild is reaped about at the stage's end, later by the
-  operating system's kill and wait latency (C4 accepts a return less than the allowance after the cut-off). The
-  runner kills an extension at the deadline and launches no further extension once it has passed
-  (`internal/ext/ext.go:247-260`). Placing the results and encoding and writing the output follow, outside the
-  deadline.
-- **Skips**, checked in this order (`internal/session/session.go:245-278`): with no restored kit or an empty
-  `[stages].entry` the stage does nothing and leaves no text. Otherwise the runner's deadline must be at least 1 s
-  away before the names are checked and looked up; when it is not, the stage leaves `[entry skipped: deadline]` if
-  that fits, so that marker appears only with a restored kit and a non-empty selection. An invalid name in
-  `[stages].entry` leaves `[entry extensions skipped: <reason>]` if that fits and starts nothing. When every
-  selected `stack-<name>` is missing from `PATH`, the runner is not called and no text is left.
-- **Discovery:** the deadline is fixed before the lookup, so the lookup's time comes out of the entry window
-  (`session.TestCompactEntryDeadline`). When the lookup returns past the deadline, a missing extension still leaves
-  nothing, one found but not runnable or not verifiable leaves its lookup-error `warn`, and a runnable one is not
-  started and leaves its deadline `warn` (`internal/ext/ext.go:247-260`). The lookup itself takes no deadline: it is
-  one `PATH` search per name, file-system calls only (`internal/ext/ext.go:142-149`,
-  `internal/proc/resolve.go:51-157`), and Go's file-system calls cannot be cancelled.
-- **Premise:** the hook meets Claude Code's 60 s only when the restore's own I/O progresses (the config, the session
-  env file, the transcript, the worker body, `.kits` and kit files, the handover, the `PATH` lookup) and Claude Code
-  drains the hook's stdout. Go's file-system calls cannot be cancelled, so outside that premise a stalled read,
-  lookup or output write can hold the hook past Claude Code's 60 s timeout, and the whole restore is lost.
-- **Restore first:** the rules, brief, kits, boards and handover are placed before the stage starts and are never
-  changed by it: whatever the extensions do (hang, crash, flood stdout, leave a pipe open), the text the hook writes
-  holds the already-built restore, plus what entry added.
-- **Placement:** each result that `kit open` would show becomes one piece after the boards, in stage order, capped
-  at 4,500 chars like a kit block and cut with `[...cut N chars]` on a code-point boundary, or replaced by
-  `[entry context omitted: context limit: <name>]` when the cut piece does not fit. Entry contexts reserve
-  nothing: they come back only when the kits, brief and handover left room. When not even that marker fits, the
-  result leaves no text in the context and the hook writes `stack: entry context of <name> dropped: context limit`
-  to stderr; this happens only when the restore already filled the budget, so the restore itself is intact.
+Moved to [compaction.md#entry-at-compaction](compaction.md#entry-at-compaction).
 
 ### 4.4 `stack-public` (outbound extension)
 
@@ -294,7 +249,7 @@ except on its own errors.
   owner's setup; which agent runs, with what request and what report, belongs to that setup (§4.8).
   - *Which kit (live merge):* `<slug>` and the `dir` the extension counted come from one entry of the request's
     `kits`: a kit recorded in the merging session's `.kits` whose dir `<kit root>/<slug>` exists, under the
-    `[kit].root` of the config that `stack pr merge` run loaded, resolved as `docs/design/phase2-core.md` §2.1
+    `[kit].root` of the config that `stack pr merge` run loaded, resolved as [`kits.md`](kits.md#kit)
     states (`internal/cli/prmerge.go:73-92`, `internal/cli/run.go:281-307`).
   - *How a consumer finds that dir:* it resolves the current config the same way, on the premise that `[kit].root`
     is not edited from the start of `pr merge` until the consumer has resolved the dir. It does not reuse a dir seen
@@ -379,7 +334,7 @@ interface.
 Removed. Without the byte note `stack budget status` lists kit sizes and per-role item counts
 (`internal/budget/budget.go:129-200`); `kit open` already renders the orchestrator items, and `items.json` is plain
 JSON. No program calls it (§6). The renderer drops the size note at both call sites (`kit open` and compact,
-`internal/kit/render.go:123-126`). The compaction budget (`docs/design/phase2-core.md` §4.2 step 5) stays: it is
+`internal/kit/render.go:123-126`). The compaction budget ([`compaction.md`](compaction.md#budget)) stays: it is
 where essence is actually lost, and it already marks what it omits.
 
 ### 5.4 Migration order
@@ -512,8 +467,8 @@ serial cost and no gain over a second hook entry).
 | P8 | While `safety.toml` is absent or invalid, `stack-guard` shall deny a Pencil `Generate(` call. | owner decision (Pencil) | `stack-guard (pencil): ` deny | live Pencil session with no file, then with a broken file |
 | P9 | When `stack-public check` gets the inputs of a `stack check public` run, it shall produce the same stderr lines and exit code. | #30 acceptance 5, To decide 2 | identical output | the phase 2 P12 seeded repo with both binaries before PR 10 |
 | P10 | When `pr merge` gets `--subject` or `--body` and `[merge].message_checks` lists `public`, it shall merge only when `stack-public` answers without a hit, and refuse before any `gh` call otherwise. | #30 acceptance 5 | hit → exit 1, hit named, no `gh` call; `stack-public` missing → exit 1, `could not check`, no `gh` call | scratch PR: `--body` with a home path; then a clean `--body` → merged |
-| P11 | The kit context shall carry no size note, and compaction shall keep its 9,500-char budget. | #28 comment | no `bytes, over` text; compact output ≤ 9,500 UTF-16 units | `kit open` on a kit with a 10 kB `state.md`; `/compact` and measure the hook's `additionalContext` in UTF-16 units |
-| P12 | When a session with open kits compacts and the hook has the time of §4.3 left after the restore, it shall restore the entry contexts after the kits within the budget. | #30 stage table | entry block after compaction | live: a stub entry extension, `kit open demo`, `/compact` |
+| P11 | Moved to [kits.md](kits.md#contract-checks) KIT-3 (no size note) and [compaction.md](compaction.md#contract-checks) CMP-4 (the 9,500-unit budget). | | | |
+| P12 | Moved to [compaction.md](compaction.md#contract-checks) CMP-5. | | | |
 | P13 | Moved to [extensions.md](extensions.md#contract-checks) EXT-1. | | | |
 | P14 | When a due line appears after a live merge, its `<slug>` shall name the kit whose dir `<kit root>/<slug>`, under the `[kit].root` that merge loaded, the extension counted. | #28 acceptance (steward), §4.7 | the line's slug; `audit-due.json` written in that dir and nowhere else | with `stack-audit-due` installed and selected in `[stages].merged`, `[kit].root` set to a scratch dir, a fresh valid `STACK_SESSION_ID` that no live session uses, set for every command, and a test slug `demo` absent from the default root before starting (the authenticated home may stay): `stack kit open demo`, write `state.md`, then two scratch-PR merges with distinct merge OIDs and no state change → the second prints the line naming `demo`, and `<scratch root>/demo/audit-due.json` holds the second OID while the default root has no `demo`; the reaction to the line is accepted in `shuymn/dotfiles` (§4.8) |
 | P15 | Each stage shall fire at every call site of [extensions.md](extensions.md#stages), except where its deadline rule skips it. | #30 stage table | one request per call site in the stub's log | a logging stub selected at every stage and in `[merge].message_checks` in a temporary config: `kit open`, `/compact` (well inside the hook's time), `pr merge --body` and the merge itself on a scratch PR, `stack run cycle`, `stack run merged` |
@@ -526,7 +481,7 @@ serial cost and no gain over a second hook entry).
 | C1 | Moved to [extensions.md](extensions.md#contract-checks) EXT-1. | | |
 | C2 | Moved to [extensions.md](extensions.md#contract-checks) EXT-2. | | |
 | C3 | Moved to [extensions.md](extensions.md#contract-checks) EXT-3. | | |
-| C4 | When compact restores at least one kit, `[stages].entry` is not empty and the stage deadline of §4.3 is at least 1 s away, session-start shall check the whole name list once and, only when every name is valid, look up the names and run the runnable ones in one entry stage, place each result after the boards, cut or omitted within the budget, without changing the restore, and launch no further extension once the stage deadline has passed. | `session.TestCompactEntry`, `session.TestCompactEntryDeadline`, `session.TestCompactEntryBudget` (injected clock or start time) | fake extension invoked once with the restored `kits` and the payload's id in `STACK_SESSION_ID` when the inherited env names another id; no kits → not invoked; a fake `git` that sleeps is never called; with 5 s left to the cut-off, as if boards had used their time (simulated, no board runs) → entry bounded by the remaining window, the hook returned before the cut-off and the second extension not started; stage deadline just over 1 s away → no `[entry skipped: deadline]` (the lookup or the start may still use up the deadline); just under 1 s → not invoked, `[entry skipped: deadline]`; an extension that runs to the deadline and leaves a pipe open to a grandchild → the next extension is not started and the hook returns less than the pipe-reaping allowance (`proc.DefaultWaitDelay`) after the cut-off, a margin a deadline set at the cut-off itself could not meet; a hanging extension → the restore is written whole; long context with astral-plane chars cut on a code-point boundary with marker; total ≤ 9,500 UTF-16 units; no room for the marker → no entry text and the stderr note; C19's lock, fork and close cases still pass |
+| C4 | Moved to [compaction.md](compaction.md#contract-checks) CMP-5. | | |
 | C5 | When `pr merge` verifies a merge, it shall write the `MERGED` line before starting `merged` and exit 0 whatever the results. | `merge.TestMergedStage`, `merge.TestMergedStageDeadline` (fake gh, fake extension), `merge.TestMergedStageRunnerDeadline` (recording runner) | the test's stdout writer and the fake extension append to one ordered log, and the `MERGED` write precedes the extension's start; warn marker and context after the line; extension `block` → shown as warn, exit 0; direct path, `--auto` while polling, and `--auto` success found by the final read-back after the wait deadline; request `repo` and `merge` from the verified run with no extra git or gh call; a slow first extension → the next is not started after the deadline; a first extension that runs to the deadline and leaves a pipe open to a grandchild → the next is not started and, run in a window widened for a loaded machine, the stage returns within that window plus the pipe-reaping allowance (the results' printing follows); the runner's deadline is the stage's start plus 10 s less the pipe-reaping allowance; stdout closed → exit 0 |
 | C6 | If `pr merge` refuses or cannot confirm the merge, or is cancelled before its success point, it shall not run `merged`. | `merge.TestMergedStageNotRun` | refusal, unknown, cancel then success found by the final read-back: the fake extension's log is empty; cancel after `merged` started → the merge still reports success |
 | C7 | When no `merged` extension is installed, `pr merge` stdout, stderr and exit code shall be byte-identical to today, under the same `[merge].message_checks` configuration. | `merge.TestMergedNoExtension` | exact stdout, stderr and exit code, with `STACK_SESSION_ID` set, its `.kits` file present and its lock held by the test: the `.kits` file is not read and no lock note appears; a `merged` name found but not executable → `MERGED` line, then its warn marker, exit 0, `.kits` not read |
@@ -534,7 +489,7 @@ serial cost and no gain over a second hook entry).
 | C9 | When K merges have been counted since the last due line, `stack-audit-due` shall print one due line and reset the count. | `auditdue.TestK` | the kit state changes before every merge, so only the count condition can fire; K from default and from `audit-due.toml`; `K = 1` → due on the first merge; invalid K → warn and default; two kits → separate counts and one line each in `kits` order; two processes on one kit at once → the file stays valid JSON and the count rises by one or two |
 | C10 | When a merge follows the previous counted merge with an unchanged kit state hash, `stack-audit-due` shall print one due line; the first merge of a kit shall not. | `auditdue.TestStateUnchanged` | K set above the merges made, so only the state condition can fire; `state.md` only, `NORTH.md` only, both; changed bytes → silent; same `oid` twice → counted once; first merge → silent |
 | C11 | If a kit's state file is corrupt or unwritable, `stack-audit-due` shall answer `warn` with one finding for that kit and still process the other kits. | `auditdue.TestErrors` | corrupt → replaced; the next run has no corrupt warn (it may still be due by the rules); one broken kit and one due kit → warn plus the due line of the other |
-| C12 | The kit renderer shall not add a size note. | `kit.TestRender`, `cli.TestKitOpen` | a state file over 3,000 bytes renders verbatim in `kit open`'s output; the removed-command clause: [cli-config.md](cli-config.md#contract-checks) CFG-7 |
+| C12 | Moved to [kits.md](kits.md#contract-checks) KIT-3; the removed-command clause: [cli-config.md](cli-config.md#contract-checks) CFG-7. | | |
 | C13 | `stack-public check` shall match the `stack check public` contract. | `public.TestCheck*` (the moved `checkpub` and `cli` check-public tables, real git) | every existing case, same stderr and exit codes; a broken `safety.toml` → exit 2 |
 | C14 | In stage mode `stack-public` shall answer `block` on a hit or its own error and `pass` otherwise. | `public.TestStage`, `cli.TestRunOutboundPublicLarge` | hit in range, `title`, `body`, `branch`; unreadable terms → block; broken `safety.toml` → block; empty range scans texts only; a range whose distinct hits would produce over 1 MiB of diagnostics → a valid `block` under the cap with the `N more hits` trailer, and `stack run outbound --ext public` on it exits 1; `stack-public check` on the same range prints every hit |
 | C15 | Moved to [extensions.md](extensions.md#contract-checks) EXT-4. | | |

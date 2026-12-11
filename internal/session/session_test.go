@@ -22,7 +22,7 @@ func stateTag(path string) string {
 	return "<orchestration-state path=" + strconv.Quote(path) + ">\n"
 }
 
-// C18: every source exports the id when CLAUDE_ENV_FILE is provided; only compact prints.
+// CMP-1: every source exports the id when CLAUDE_ENV_FILE is provided; only compact prints.
 func TestExport(t *testing.T) {
 	t.Parallel()
 	for _, source := range []string{"startup", "resume", "clear", "compact", "fork", "future"} {
@@ -157,7 +157,7 @@ func sourceEnv(t *testing.T, file string) string {
 	return string(out)
 }
 
-// C19: compact renders the kits of that id only. Whether extensions run is C4 (TestCompactEntry).
+// CMP-2: compact renders the kits of that id only. Whether extensions run is CMP-5 (TestCompactEntry).
 func TestCompact(t *testing.T) {
 	t.Run("resume then compact restores; fork and close do not", func(t *testing.T) {
 		f := newFixture(t)
@@ -235,7 +235,7 @@ func TestCompact(t *testing.T) {
 	})
 }
 
-// C20: worker detection and the budget.
+// CMP-3: worker detection and the budget.
 func TestWorker(t *testing.T) {
 	t.Parallel()
 

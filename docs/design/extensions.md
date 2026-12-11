@@ -111,11 +111,24 @@ Caller differences:
   `kits`, the list the restore already read.
 - The outbound run of `pr merge` sends `range` `""` (it checks only the message), `title` and `body` from
   `--subject` and `--body`, and `branch` `""`.
-- `kits` is read under the session's kit-list lock with a 1 s timeout. When that timeout ends the wait, the list
-  is `[]` and stderr says `stack: <id>.kits locked; kits not sent`; when the list cannot be read, or the caller's
-  own deadline ends the wait first, it is `[]` and stderr says `stack: <error>; kits not sent`.
+- The compact restore never reads the list again: it sends the list it already read, and with no restored kit it
+  runs no `entry` stage ([`compaction.md`](compaction.md#entry-at-compaction)).
+- The callers that build a fresh request read `kits`, with a valid `STACK_SESSION_ID` and a known home, under the
+  session's kit-list lock with a 1 s timeout: `stack run entry` and `stack run merged` while preparing the request;
+  `kit open` after it has recorded the slug and printed the kit context, only when a runnable `entry` extension
+  exists; `pr merge`'s `merged` stage only when a runnable extension exists. Without a valid session id or a known
+  home the list is `[]` and no lock is taken. When the lock timeout ends the wait, the list is `[]` and stderr says
+  `stack: <id>.kits locked; kits not sent`; when the list cannot be read, or the caller's own deadline ends the
+  wait first, it is `[]` and stderr says `stack: <error>; kits not sent`. The stage then runs with that list, except
+  at `pr merge`'s `merged` stage when its runner deadline has passed by then: no extension starts, as the next item
+  states. At `kit open` this
+  is separate from its own 5 s lock wait, which refuses with exit 1 before anything is printed
+  ([`kits.md`](kits.md#opening-and-closing-a-kit)); a process taking the lock between the two leaves the
+  extensions `kits: []` while `kit open` exits 0.
+- `kit open` and `stack run` look the extensions up and build the request before the stage's deadline starts. The
+  compact restore fixes its deadline first, so its lookup uses up its window.
 - For the `merged` stage of `pr merge` the wait ends at the earlier of the lock's 1 s and the stage's runner
-  deadline. When the runner deadline has already passed before the read, the list is not read and no extension
+  deadline. When the runner deadline has already passed before the read, or passes during it, no extension
   starts: each runnable one is a `warn` result `not started: stage deadline of 10s exceeded`. The deadline bounds
   the lock retries only; a file system operation within one lock attempt, the synchronous read of the list and the
   kit-dir checks after the lock is taken are not interrupted.
@@ -124,9 +137,9 @@ Extensions get session identity and kits from core and never parse `config.toml`
 themselves. `outbound` and `cycle` requests carry no `kits`. Extensions ignore unknown fields. With `--replay`, the
 fixture's request object is sent as is.
 
-Session identity and the kit list are described in
-[`phase2-core.md` §4.1](phase2-core.md#41-stack-kit-open-slug--stack-kit-close-slug); the `entry` request at the
-compact restore in [`core-stages.md` §4.3](core-stages.md#43-entry-at-compaction).
+Session identity is described in [`compaction.md`](compaction.md#session-identity-export) and the kit list in
+[`kits.md`](kits.md#session-kit-list); the `entry` request at the compact restore in
+[`compaction.md`](compaction.md#entry-at-compaction).
 
 ## Response
 
@@ -162,7 +175,7 @@ the response, the exit code is ignored: a valid `block` counts even with a non-z
   bounds only the entry runner, not the restore's own reads and boards, the extension lookup or the output write;
   those rest on the restore's own I/O progressing and Claude Code draining the hook's stdout. The stage runs only
   with a restored kit and a non-empty `[stages].entry`, and leaves `[entry skipped: deadline]` if that fits when its
-  runner deadline is less than 1 s away ([`core-stages.md` §4.3](core-stages.md#43-entry-at-compaction)).
+  runner deadline is less than 1 s away ([`compaction.md`](compaction.md#entry-at-compaction)).
 - **`merged` run by `pr merge`:** the 10 s include request preparation, and the runner's deadline is the stage's end
   less the pipe-reaping allowance, so reaping ends about at the stage's end, later by the operating system's kill
   and wait latency ([`core-stages.md` §4.2](core-stages.md#42-stack-pr-merge-and-the-merged-stage)).

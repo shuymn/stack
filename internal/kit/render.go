@@ -74,7 +74,7 @@ func unreadable(kind, path string) Block {
 	return marker(kind, "[unreadable: "+path+"]")
 }
 
-// Renderer builds the context of a kit dir (§4.1.1).
+// Renderer builds the context of a kit dir (docs/design/kits.md).
 type Renderer struct {
 	Runner   proc.Runner
 	Home     string
@@ -99,7 +99,7 @@ func StateBlocks(dir string) []Block {
 }
 
 // StateBlocksWarning is StateBlocks plus one line, `<path>: <reason>`, saying why it ignored items
-// of a readable `attention/items.json` (`docs/design/kit-contracts.md` §4), or "" when it ignored
+// of a readable `attention/items.json` (`docs/design/kits.md`), or "" when it ignored
 // none.
 func StateBlocksWarning(dir string) ([]Block, string) {
 	root, err := os.OpenRoot(dir)

@@ -83,7 +83,7 @@ func TestSessionStart(t *testing.T) {
 	}
 }
 
-// TestSessionStartItems covers W5 of docs/design/kit-contracts.md §4: compaction restores a kit
+// TestSessionStartItems covers CMP-6 of docs/design/compaction.md: compaction restores a kit
 // whose items file `kit open` warns about without any item diagnostic, with and without
 // STACK_DEBUG.
 func TestSessionStartItems(t *testing.T) {

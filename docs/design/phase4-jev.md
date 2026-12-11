@@ -104,7 +104,7 @@ The reserve covers the response and classify's file. Children get a 0.2 s pipe w
 work deadline, so killing git and reaping its pipes fit inside the budget. The response stays under 512 KiB, half core's 1 MiB stdout limit
 (`internal/ext/ext.go:211`): further findings become one `jev-omitted` count, context lines are cut with a marker.
 Core's stage deadlines and its synthetic `warn` for a child it cuts, which differs from a self-answered partial
-result, are separate: [`extensions.md`](extensions.md#limits-and-failures), with the deadline of entry at compaction in `core-stages.md` §4.3.
+result, are separate: [`extensions.md`](extensions.md#limits-and-failures), with the deadline of entry at compaction in [`compaction.md`](compaction.md#entry-at-compaction).
 In a run of the default outbound selection (`public`, then `jev-semantic`), semantic gets what `public` leaves of the
 120 s window, and `public` stops its scan 100 s after its own start (`extensions/public/stage.go:29-40`). hiden's
 caller runs `--ext jev-semantic` alone (below), so semantic starts at the beginning of the window. At compaction the
@@ -162,7 +162,7 @@ signal cannot establish whether the reference was read before that step.
 
 **Prerequisite.** A kit counts only when compaction restores, in that kit's `orchestrator-attention-items`
 block, the orchestrator rule to re-read, after compaction, the hiden reference of the step in progress. hiden
-supplies and words the rule; [`phase2-core.md` §4.1.1](phase2-core.md#411-kit-context-renderer-shared-with-compact-restore)
+supplies and words the rule; [`kits.md`](kits.md#attention-items)
 defines the format. **Trigger:** two distinct
 cases, recorded in two separate retrospectives, of a step run after compaction in such a kit whose rule lives in that
 step's hiden reference, where that reference was not read between the compact boundary and the step's first action (a read after that
@@ -175,7 +175,7 @@ reference of the step in progress, `none` when the state does not identify one.
 
 **Delivered references.** A case is excluded from the trigger only when the expected reference arrived whole before
 the step's first action: an `<active-reference>` block of the second compact output
-([`phase2-core.md` §4.2.1](phase2-core.md#421-stack-hook-claude-session-start-references)), not cut, omitted or
+([`compaction.md`](compaction.md#active-references)), not cut, omitted or
 skipped; a block whose body ends with a `[...cut N chars]` line counts as cut. A reference that arrived in any other
 form still counts as unread until it is read.
 
@@ -220,7 +220,7 @@ form still counts as unread until it is read.
 - *Placement.* `kit open` prints the kit before the router result. On compaction, core restores the kit, boards and
   handover first, then allocates space for the router and displays it between the boards and handover. The router
   never displaces restored content. Core may show the block whole, cut it, show an omission marker or log the drop,
-  per [core entry placement](core-stages.md#43-entry-at-compaction). A cut can end inside a path.
+  per [core entry placement](compaction.md#entry-at-compaction). A cut can end inside a path.
 - *Deadlines.* Use the router and core deadlines in §3.1. If the router's own deadline comes first, it returns any
   pointers already found. Core's shorter deadline produces its timeout `warn`. If core skips entry before launch,
   `[entry skipped: deadline]` appears when it fits.
@@ -901,7 +901,7 @@ of it, uncapped; O6 reports what the ledger saw against the number of runs.
 | C13 | No package under `cmd/` or `internal/` shall import `extensions/`, and the jev packages shall import no `internal/` package outside test helpers. | owner decision | existing `depguard` rules |
 | C14 | Each live attempt shall try to record its outcome under §3.3’s ledger contract. Replay shall write no ledger line. | P10 | `jev.TestLedger` |
 | C15 | A live `stack run outbound --ext public --ext jev-semantic --range <r>` with built binaries and a test endpoint answering a hit shall exit 0 with both named results (`public: pass`, semantic `warn`) on clean texts, and exit 1 with `public: block` and the semantic result on a texts hit. | P4 | `semantic.TestExitCodes` (non-replay) |
-| C16 | When built, with built `stack` and `stack-jev-router`, a temporary home, test cutoffs, a test endpoint answering a pointer, no handover and the 9,500-unit restore budget filled by several blocks (worker rules, kits' `NORTH.md`, `state.md` and items), `stack hook claude session-start` on a `compact` payload shall produce each of the four §3.2 placement outcomes ([core entry placement](core-stages.md#43-entry-at-compaction)) in a separate case. In each case, removing the entry contribution from decoded `additionalContext` shall yield the same restore as `entry = []`. | P5 | `router.TestCompaction` (non-replay) |
+| C16 | When built, with built `stack` and `stack-jev-router`, a temporary home, test cutoffs, a test endpoint answering a pointer, no handover and the 9,500-unit restore budget filled by several blocks (worker rules, kits' `NORTH.md`, `state.md` and items), `stack hook claude session-start` on a `compact` payload shall produce each of the four §3.2 placement outcomes ([core entry placement](compaction.md#entry-at-compaction)) in a separate case. In each case, removing the entry contribution from decoded `additionalContext` shall yield the same restore as `entry = []`. | P5 | `router.TestCompaction` (non-replay) |
 | C17 | After a valid observe with a fresh `latest.json`, the dotfiles job shall call observe, `jev-classify`, then improve, in that order, and classify's outcome shall never fail the job. When observe and improve are valid, `last.json` shall list the results in call order with status `warn` when any is: all passing → status `pass` with classify's result listed; classify missing → under `skipped`; a classify-only `warn` with the others passing → status `warn`; exit ≠ 0 or invalid output → a `warn` result named `jev-classify` with `invalid output`; a synthetic `error` → a `warn` result keeping that error. With improve invalid, classify shall still have run and `last.json` stay unchanged (exit 2); with observe invalid, neither runs. | P11 | `tests/test_stack_cycle.py` in `shuymn/dotfiles` (fake `stack` on `PATH` recording calls, one case per outcome) |
 
 ## 7. Test plan

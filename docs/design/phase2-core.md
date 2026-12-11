@@ -82,21 +82,12 @@ outside the kit dir is no longer followed (legacy read it) and renders as an unr
 Home, config, state root and the reserved cycle directory moved to
 [cli-config.md#file-locations](cli-config.md#file-locations).
 
-| Item | Value (all OSes) |
-|---|---|
-| Kit root | `[kit].root`, default `~/.local/state/stack/kits`; a relative root is resolved against the config file's directory, as handover paths are, so `kit open` and compact name the same dir from any cwd; kit dir `<root>/<slug>` |
-| Session kits | `~/.local/state/stack/sessions/<id>.kits` + `<id>.lock`; no config key, no GC (files are tiny) |
+Kit root, kit dir and slug rules moved to [kits.md#kit](kits.md#kit); the session kit list to
+[kits.md#session-kit-list](kits.md#session-kit-list); the session id rule to
+[compaction.md#session-identity-export](compaction.md#session-identity-export); the agent-worktree rule to
+[compaction.md#worker-detection](compaction.md#worker-detection).
 
 Path expansion, resolution and comparison moved to [cli-config.md#paths](cli-config.md#paths).
-
-- `ValidSlug`: `^[a-z0-9][a-z0-9._-]{0,63}$`, no `..`, no trailing `.` (Windows strips it, so `demo.` would alias
-  `demo`), and the part before the first `.` is not a Windows device name (`con`, `nul`, `aux`, `prn`, `com1`–`com9`,
-  `lpt1`–`lpt9`), so `con.txt` is rejected too.
-- `ValidSessionID`: `^[A-Za-z0-9_-]{1,128}$` (Claude Code ids are UUIDs). Guards the `.kits` file name and the line
-  written to `CLAUDE_ENV_FILE`, which bash sources. The file name uses the lower-cased id, so one UUID in two cases
-  maps to one file on every OS; the exported value is the id as given.
-- `IsAgentWorktree(p)`: a path component ending in `-worktrees` followed by a component `agent-<name>` with a
-  non-empty name (`docs/architecture.md` §4 "Mid-Session Promote & Handover"); `…-worktrees/agent-` alone does not match.
 
 Config parsing and `[handover]` order moved to [cli-config.md#configtoml](cli-config.md#configtoml).
 
@@ -117,7 +108,8 @@ Hook input and output moved to
 judged by raw-merge, secrets, gh-publish and rmroot through the bounded PowerShell recognizer of
 `docs/design/powershell-guard.md` (§3 there), not a PowerShell parser: a command outside its subset is skipped by the
 call-based rules, and a command it cannot lex is judged by secrets only. Without Git Bash the SessionStart hook
-receives no `CLAUDE_ENV_FILE`, so `STACK_SESSION_ID` is unset and `kit open` takes its unrecorded path (§4.1).
+receives no `CLAUDE_ENV_FILE`, so `STACK_SESSION_ID` is unset and `kit open` takes its unrecorded path
+([kits.md](kits.md#opening-and-closing-a-kit)).
 File-tool rules (`Read`, `Grep`, …) apply on every OS.
 
 ## 3. Library Choices
@@ -150,311 +142,25 @@ Exit codes moved to [cli-config.md#exit-codes](cli-config.md#exit-codes).
 
 ### 4.1 `stack kit open <slug>` / `stack kit close <slug>`
 
-- Inputs: `$STACK_SESSION_ID`, config, kit dir.
-- `open`: validates slug (exit 2); creates `<root>/<slug>/` (0o700) if absent, `<root>` resolved as in §2.1 (a
-  relative one against the config file's directory, never the cwd); prints the kit context (§4.1.1) to
-  stdout. With a valid `STACK_SESSION_ID`, adds the slug to `sessions/<id>.kits` (one slug per line, de-duplicated,
-  order kept). Without it (PowerShell sessions, environments without the hook): prints the context, writes
-  `stack: STACK_SESSION_ID unset; <slug> not recorded and will not be restored after compaction` to stderr, records
-  nothing, exits 0, so a handover still delivers its context.
-- `close`: removes the slug from `<id>.kits` (idempotent; deletes the file when empty); never touches the kit dir.
-  Without `STACK_SESSION_ID`: exit 2 (there is no record to change).
-- After a successful `open`, `cli` runs the `entry` stage ([extensions.md](extensions.md#stages)) with `prompt = ""`, `range = ""` and appends each
-  result's `context`; `block` there is shown, not enforced. The stage also runs at compaction (§4.2 step 2) and
-  explicitly through `stack run entry`.
-- **Concurrency.** `stack` serializes its reads and writes of `<id>.kits` per (lower-cased) session id through an
-  exclusive OS lock on `<id>.lock`. The OS releases the lock when its holder exits, so nothing reclaims a stale
-  lock, and the lock file persists. `open`/`close` wait up to 5 s; on timeout they exit 1 with
-  `stack: <id>.kits is locked by another process`, change nothing and print no context, so the caller retries the
-  whole command. A write replaces the list by renaming a fresh, closed temp file in the sessions dir over it; an
-  emptied list is removed. `stack`'s own readers hold the lock and close the file before unlocking, so they never
-  make that rename or remove fail; for lockless outside readers and platform behaviour see "Lockless reads" below.
-  No command retries by itself: a failure is reported, and rerunning the command succeeds once the conflict is gone.
-- **Read-only format for external readers.** Programs that cannot run `stack` (a Claude Code hook, an agent limited
-  to file tools) may read `<id>.kits` directly; the format below is stable, and changing it is a breaking change.
-  - *Path:* `~/.local/state/stack/sessions/<id>.kits`, `<id>` the session id (`^[A-Za-z0-9_-]{1,128}$`, §2.1)
-    lower-cased; neither `[kit].root` nor an XDG variable moves it.
-  - *Content:* UTF-8, one slug per line. `stack` writes only valid slugs (§2.1), de-duplicated, each line ending in
-    LF, in the order they were added (a slug closed and opened again goes last). `stack` reads each line with
-    surrounding whitespace trimmed (so CRLF and a final line without LF read the same) and skips blank lines,
-    invalid slugs and repeats; a reader does the same.
-  - *Meaning:* a file written by `stack` exists only while it lists a slug (an emptied list deletes it), so a
-    non-empty file means at least one slug is recorded for that id. A recorded slug means that `kit open` recorded
-    it and no `kit close` removed it. It is not yet a restorable kit: compaction and the `kits` field of live
-    requests take only recorded slugs whose `<kit root>/<slug>` (§2.1) exists and is a directory. It says nothing about whether the session still runs or whether
-    another session has the same kit open, and the file names no dir.
-  - *Lockless reads:* a reader never creates, locks, renames or deletes anything in the sessions dir and ignores
-    `<id>.lock` and the `<id>.kits.*.tmp` files of a write in progress. On Unix it sees the whole old or the whole
-    new list (the write is a rename), with no freshness bound: a read racing the first `open` or the last `close`
-    can see either side, so a check of "does this session have a kit" can go either way in that window. On Windows a
-    reader holding the file open can make a concurrent `open`'s rename or a last `close`'s remove fail (exit 2): the
-    failed `open` records nothing but may already have created the kit dir, and the failed `close` leaves the slug
-    recorded; the caller reruns the command, which succeeds once the reader has closed the file. A reader that only needs presence checks metadata (exists, non-empty)
-    and never opens the file; a reader of the content opens, reads and closes it at once.
+Moved to [kits.md#opening-and-closing-a-kit](kits.md#opening-and-closing-a-kit) and
+[kits.md#session-kit-list](kits.md#session-kit-list).
 
 #### 4.1.1 Kit context renderer (shared with compact restore)
 
-**Format.** A block is `<tag path="<absolute path>">`, LF, the body, LF, `</tag>`; the path is Go-quoted
-(`strconv.Quote`: `"` and `\` escaped, so a Windows path shows doubled backslashes). A marker is one bare line in
-brackets. Blocks and markers are separated by one blank line, and the whole text ends with LF. A body is the file or
-output text with invalid UTF-8 replaced by U+FFFD and surrounding whitespace trimmed; state files and board output
-also have CRLF turned into LF. The items body is built from the rules themselves (below), not trimmed.
-
-**Parts of one kit**, in order (`internal/kit/render.go:84-128`):
-
-| Part | Rendered as | Absent | Unreadable |
-|---|---|---|---|
-| `NORTH.md` | `<orchestration-state path=".../NORTH.md">` | nothing | `[unreadable: <path>]` |
-| `state.md` | `<orchestration-state path=".../state.md">` | `[new kit: <kit dir>; write state.md here]` | `[unreadable: <path>]` |
-| `attention/items.json` | `<orchestrator-attention-items path=".../attention/items.json">`, one `- ` prefix per rendered rule | nothing | `[unreadable: <path>]` |
-| handover file of the first active `[handover]` entry ([cli-config.md](cli-config.md#configtoml); `HERDR_ENV` active only when exactly `1`; a relative path against the config file's directory) | `<orchestration-handover path="<file>">` | nothing (no active entry) | `[unreadable: <path>]` |
-| `bin/board`, found by `ResolveExecutable`, run with cwd = kit dir (`orchestration-context.py:193-212`) | `<orchestration-board path="<executable>">` holding stdout minus a leading repeat of the state files, then `[board output truncated]`, `[board output incomplete: its pipes outlived it]` as they apply, and `[board exit N: <last stderr line or "no output">]` when it exits non-zero or leaves no output after that removal (also with exit 0); `[board failed: …]` or `[board timed out]` instead of output | nothing | `[unreadable: <path>]`, `[board not runnable on this OS: <path>]`, or `[board skipped: deadline]` once the deadline has passed |
-
-Both state files use the tag `orchestration-state`; a reader tells them apart by `path`. Kit files are opened
-through an `os.Root` on the kit dir: a symlink leaving the kit, or a dangling one, is unreadable, not absent. A kit
-dir that cannot be opened renders `[unreadable: <kit dir>]` in place of its state and items parts; the handover,
-board and `entry` parts still run as they apply. One unreadable part never stops the others.
-**`NORTH.md` only:** a kit with `NORTH.md` and no `state.md` renders the `NORTH.md` block, then the `[new kit: …]`
-marker, so it has an `orchestration-state` block and still asks for `state.md`; `stack-audit-due` hashes the missing
-`state.md` as `absent` (`docs/design/core-stages.md` §4.7).
-
-**Attention items** (`internal/kit/render.go:175-243`). Accepted shape: one JSON object whose `items` is an array of
-objects, each with a string `role` and a string `rule`; other fields are ignored, and the keys `items`, `role` and
-`rule` match in any letter case (Go's JSON decoding). For a repeated key the last value in file order wins.
-`items` decodes as an array of raw elements, so an earlier `items` that is neither an array nor `null` still
-rejects the file even when a later one is an array, and an `items` whose last value is `null` leaves no array.
-`role` and `rule` decode into any JSON value, so an earlier value of another type is replaced by a later string
-and the element is accepted (and rendered when that last `role` is one of the roles below), unless the earlier
-value cannot be decoded at all (a number past float64 such as `1e400`), which rejects the element
-(`internal/kit/render.go:211-232`).
-
-```json
-{"items": [{"role": "orchestrator", "rule": "Check the current objective before continuing."}]}
-```
-
-An item is rendered when its `role` value is exactly `orchestrator` or `all` (case-sensitive) and its `rule` is a
-string: `- ` followed by the rule verbatim (not trimmed; a rule holding newlines keeps them, under its one `- `
-prefix; an empty rule renders as `- `), one per item in file order, joined by LF. Items for other roles (for example
-`worker`) may stay in the file; `stack` renders them nowhere. Three cases render nothing, with no marker in the
-output: a *malformed file*, one that is not a JSON object whose `items` is an array (invalid JSON, a top-level
-array, `null` or other non-object value, an `items` that is missing, `null` or not an array: no block); a
-*malformed element*, one that is not an object (`null` included), or whose `rule` or `role` is missing, `null` or
-not a string (that element skipped); and a *valid but not rendered* item, one whose `role` is neither
-`orchestrator` nor `all` (a file with no rendered item, including an empty `items` array, has no block). Which entry
-point reports the malformed files and elements, and how, is stated in `docs/design/kit-contracts.md` §4; a valid
-but not rendered item is reported nowhere.
-
-**`kit open`** writes to stdout, as plain text: the parts above in that order (state files, items, handover,
-board), then each `entry` result as it completes ([extensions.md](extensions.md#aggregation-and-exit-codes),
-`docs/design/core-stages.md` §4.3): an
-`<extension-context path="<executable>">` block holding the trimmed context, its first line the warn marker
-`[extension <name>: warn: <reason>]` when the result warned; a result without context is that marker alone; a
-passing result without context shows nothing. When the entry request cannot be built, the line
-`[entry extensions skipped: <reason>]` replaces the results. The output has no total budget: the board's stdout
-keeps the runner's 1 MiB cap ([cli-config.md#executables](cli-config.md#executables)) and each extension response the protocol's 1 MiB cap
-([extensions.md](extensions.md#limits-and-failures)). Compact restore
-renders the same parts within the budget of §4.2, in the order and with the differences of §4.2 steps 6–7.
-
-**Active references** (`internal/kit/references.go`). A kit may hold a declaration, `active-references.txt`: the
-files the orchestrator declares as the rules of the step in progress (each one an active reference), which §4.2.1
-emits at compaction, each whole when it fits. The orchestrator writes the declaration; at a step change it clears it
-first, settles the next step in `state.md`, then writes the new list, so a compaction between the two finds no
-declaration rather than the previous step's. Clearing is an empty file or deleting it. `kit open`, the first hook
-(§4.2) and `stack-audit-due` never read it.
-
-- *File.* Read through the kit's `os.Root` like the other kit files: absent means no declaration; a file that is not
-  regular, a symlink leaving the kit or dangling, one over 1 MiB, or any read error renders
-  `[unreadable: <kit dir>/active-references.txt]`.
-- *Lines.* One leading U+FEFF is dropped; the text is split on LF and each line trimmed of surrounding whitespace (so
-  CR and stray spaces go, and `guide.md ` names `guide.md`); blank lines are skipped; there is no comment syntax.
-  Order is priority. A line that is not valid UTF-8 renders `[active reference skipped: invalid UTF-8: <line>]`
-  with U+FFFD in place of the invalid bytes, and is not read.
-- *Paths.* Each line is resolved with no working directory: `~`, `~/` and `~\` under home, an absolute path as
-  written, and a relative line refused. On Windows a Git Bash path `/<drive>/…` maps to `<drive>:\…`, and a UNC
-  path is absolute. `[active reference skipped: not absolute: <line>]` stands for a relative line, `~user`, a `~`
-  form while home is unknown, a result that is not absolute on the running OS (a relative home), and on Windows
-  `C:x`, `\x`, the Git Bash root (`/`) and any other path under it that names no drive. Components are kept as
-  written, except that a Git Bash path whose `..` climbs above its drive mount is classified by its cleaned form
-  (`/c/..` is the Git Bash root, `/c/../d/x.md` is `D:\x.md`). Symlinks are followed.
-- *Reading one active reference.* A stat comes first, because opening a FIFO blocks until a writer appears; Windows devices
-  and named pipes are not regular files either. `[active reference skipped: <reason>: <path>]` with reason
-  `missing`, `not a regular file`, `over 1 MiB` (by the stat, or by reading more than 1 MiB) or `unreadable` (any
-  other stat, open or read error). A file swapped for a FIFO
-  between the stat and the open still blocks the open; only a process acting on the declared path in that window
-  causes it, and the hook's wiring timeout then drops its whole output, not the first hook's.
-- *Body.* The file text with invalid UTF-8 replaced by U+FFFD, CRLF turned into LF and surrounding whitespace
-  trimmed; frontmatter is kept.
-- *Repeats.* A path whose resolved string was already taken, in this kit or an earlier one, is dropped without a
-  marker. Only the exact string counts: two spellings of one file (`a/link/../g.md`, `a/g.md`) are both read.
-- *No allowed roots.* Any absolute path is read: the core holds no path policy and active references live in
-  several places. §6 lists the declaration as an unguarded read.
+Moved to [kits.md#kit-context](kits.md#kit-context) and
+[compaction.md#active-references](compaction.md#active-references).
 
 ### 4.2 `stack hook claude session-start`
 
-Stdin: SessionStart payload. Env: `CLAUDE_ENV_FILE`.
-
-1. **Export, every event.** For any `source` (`startup`, `resume`, `clear`, `compact`, `fork`, or a future value) with
-   a valid `session_id`, when Claude Code provides `CLAUDE_ENV_FILE`, append one line
-   `export STACK_SESSION_ID='<id>'`, preceded by a newline when the file does not end in one (so a last line
-   without one cannot swallow the assignment), unless the file's last line naming `STACK_SESSION_ID` is already
-   that line, compared byte for byte without its LF (bash reads a CR as part of the value, so after a CRLF line a
-   fresh LF export is appended). Claude Code keeps this hook's file across the session's events and the hook fires
-   on every resume and compact, so an unconditional append grows it without bound; on Windows the sourced files and
-   the tool command share one command line (about 8 KB), so a grown file truncates longer Bash calls and, once it
-   alone fills the limit, every one. A later line naming the variable (another id, an `unset`) makes the hook
-   append again, so the last assignment is still this id. When `CLAUDE_ENV_FILE` is unset or empty (e.g. PowerShell sessions, §2.3), append
-   nothing and continue (a compact still runs step 2); `kit open` then takes its unrecorded path (§4.1). Ordinary `--resume`/`--continue` keep the session id and so its `.kits`;
-   `--fork-session` (`source: "fork"`) starts a new id with no kits. Nothing is printed except on `compact`
-   (`docs/architecture.md` §4 "Mid-Session Promote & Handover").
-2. **Compact only.** Take the `<id>.lock` with a 1 s timeout, read `<id>.kits`, release, and render each listed kit
-   whose dir exists. If the lock wait times out, the kit part is omitted (`[kits omitted: .kits locked]`) and the
-   worker part below is still restored; any other lock or read failure (such as a lock file that cannot be opened)
-   leaves `[kits omitted: .kits unreadable]` the same way (`internal/kit/store.go:156-165,177-184`, `internal/session/session.go:402-408`). Distinct from both, when `filepath.Abs` cannot return the kit root built from the configuration, the kit
-   part ends before `.kits` is read, with no marker and no handover (`internal/session/session.go:398-401`); the
-   worker part is still restored. `~` expands under `HOME` and a relative `[kit].root` is taken from the config
-   file's directory (`internal/paths/paths.go:323-329`); on POSIX, for example, this happens with a relative `HOME`
-   and a working directory that cannot be resolved. Independently, if the session is a worker (step 3), restore the worker body (frontmatter
-   stripped, CRLF-tolerant) and the original brief (`orchestration-context.py:276-300`). A broken transcript
-   loses only the brief; an unreadable kit loses only its blocks (`orchestration-context.py:288-300`). The `entry`
-   stage runs last, when at least one kit was restored and time is left (`docs/design/core-stages.md` §4.3). Boards
-   run in `.kits` order after the handover is budgeted and before the `entry` results (step 5). A board lookup
-   that finds no board yields nothing, and a board that cannot be resolved or run on this OS yields its §4.1.1 marker. A
-   runnable board whose block cannot fit is not launched and leaves `[board omitted: context limit: <path>]`. One
-   deadline of 40 s covers all boards (`orchestration-context.py:47`); once it passes, a runnable board that clears
-   the space check is not launched and leaves `[board skipped: deadline]`. Each marker appears only when it fits. A
-   board's leading repeat of the state of any restored kit is dropped, as legacy did.
-3. **Worker detection** (`docs/architecture.md` §4 "Mid-Session Promote & Handover"), any of: a line of the first prompt starts with `[worker].marker`;
-   `cwd` passes `IsAgentWorktree`; `agent_type` in `[worker].agent_types`. `agent_type` is an auxiliary signal: it is
-   present when the session itself runs as that agent (`claude --agent …`); in-process subagents are not assumed to
-   receive SessionStart. Detected without a readable brief: body only.
-4. **First prompt** (port of `orchestration-context.py:258-273`): read the transcript JSONL with `bufio.Reader` (no
-   line limit), trimming `\r`; skip records that are not `type: "user"` or are `isMeta`, `isCompactSummary` or
-   `isSidechain`; `message.content` as a string is the prompt; as a block array, the `text` blocks joined by blank
-   lines are the prompt; an array with no text block but a `tool_result` block is skipped (next record); any other
-   array yields `""`. A malformed line ends the read with no brief.
-5. **Budget: 9,500 chars** (`orchestration-context.py:43`) for the whole `additionalContext` text: block tags, path
-   headers, markers, the blank lines between pieces and the final LF. Chars are UTF-16 code units, the string length
-   Claude Code compares with its 10,000-char hook output limit; cuts fall on code-point boundaries. Before any text
-   is placed, in this order, each marker reserves its space when it still fits: the brief's
-   `[brief omitted: context limit]`, then a `.kits` failure marker or, per kit in `.kits` order, each `NORTH.md`/
-   `state.md` block's `[state omitted: context limit: <path>]` and each bare kit marker (such as `[new kit: …]`).
-   Each reservation stands on its own: one that does not fit takes nothing, and a later, shorter marker can still
-   fit after it. A reserved marker is replaced only by a longer rendering. Then, in priority order: (1) the worker
-   rules (legacy puts rules first); (2) the brief; (3) kits: first, per kit in `.kits` order, the header and up to
-   the first 600 chars of the body of each `NORTH.md`/`state.md` block, so with several kits each kit keeps its
-   start while room allows; then, again in `.kits` order, the rest of those blocks and the items blocks, each body
-   capped at 4,500 chars as legacy; (4) the handover block, once per compact, not per kit; (5) the board blocks
-   (step 2); (6) the `entry` results, each body capped at 4,500 chars, with no reservation
-   (`docs/design/core-stages.md` §4.3). Each piece takes its whole text when that fits within its cap; else its
-   body cut at the tail and closed with `[...cut N chars]` (the marker comes on top of the cap), for a tagged block
-   or an entry result; else its omitted marker (step 6) when that fits; else it leaves no text. A later pass never
-   shrinks text an earlier pass placed.
-6. **Output** (`internal/session/session.go:77-200`). Only `compact` prints, and only when something was placed:
-   one JSON line `{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"<text>"}}`. The text
-   holds the placed pieces separated by blank lines and ends with LF. Display order: (1) for a worker, the line
-   `A compaction summarized this conversation; the verbatim worker rules and, when available, your original brief
-   follow.`, a blank line and `<worker-rules path="<body file>">` (`[unreadable: <body file>]` after that line when
-   the body cannot be read); (2) `<original-brief>`, which has no `path`; (3) per kit in `.kits` order its state and
-   items parts (§4.1.1) and its board; (4) the `entry` results as `kit open` shows them
-   (`docs/design/core-stages.md` §4.3); (5) the handover, only when at least one kit was restored. Tags and kit
-   markers are those of §4.1.1. Markers of the restore: `[kits omitted: .kits locked]`, `[kits omitted: .kits
-   unreadable]`; `[<part> omitted: context limit: <path>]` with `<part>` one of `state`, `items`, `board`,
-   `handover`, `worker rules`; `[brief omitted: context limit]`; `[...cut N chars]` closing a cut body inside its
-   tags, or closing a cut entry result that is a bare warn marker; `[entry skipped: deadline]`,
-   `[entry extensions skipped: <reason>]` (an invalid name in `[stages].entry`) and
-   `[entry context omitted: context limit: <name>]`.
-7. **Entry points compared.** The one statement of which text each entry point can emit:
-
-   | Text | `stack kit open <slug>` (stdout) | SessionStart `compact` (`additionalContext`) | Other SessionStart sources |
-   |---|---|---|---|
-   | State and items parts, `[new kit: …]`, `[unreadable: …]` (§4.1.1) | the opened kit | each restorable kit in `.kits` order, within the budget | nothing |
-   | `<orchestration-handover>` | when an entry is active | the one active handover, after the `entry` results, when at least one kit was restored and the budget permits | nothing |
-   | `<orchestration-board>` and board markers | yes (§4.1.1) | board resolution as §4.1.1; launch and skip rules in step 2; output subject to step 5 | nothing |
-   | `<extension-context>`, warn markers, `[entry extensions skipped: …]` | each `entry` result; the skip marker when the request cannot be built | each `entry` result and the skip marker for an invalid name in `[stages].entry`, room permitting | nothing |
-   | Worker line, `<worker-rules>`, `<original-brief>` | never | for a detected worker | nothing |
-   | `[kits omitted: …]`, `[… omitted: context limit…]`, `[...cut N chars]`, `[entry skipped: deadline]` | never | as they apply | nothing |
-   | `<active-reference>`, `[active reference …]` markers, `[active references omitted: …]` | never | never in this output; the second command's own output (§4.2.1), within its own 9,500 units | nothing |
-   | Size | no total budget; 1 MiB caps per board output and per extension response (§4.1.1) | 9,500 UTF-16 units in all (step 5) | — |
-
-   When the budget runs out, a kit's state block can be replaced by its `[state omitted: …]` marker or omitted,
-   while the kit's other pieces are budgeted independently (step 5). An agent that misses a kit's state block after
-   compaction reruns `stack kit open <slug>`, whose
-   output has no total budget; hiden checks for `<orchestration-state>` after `kit open` in a handover session, not
-   after compaction.
-
-Settings wiring (dotfiles): `SessionStart`, no matcher, exec form (argv, no shell) of the pinned Claude Code
-version, `timeout: 60`, failure-continue (`onFailure: "continue"` where that version supports it) so a launch failure
-or timeout is also fail-open.
+Moved to [compaction.md#session-identity-export](compaction.md#session-identity-export),
+[compaction.md#compact-restore](compaction.md#compact-restore), [compaction.md#budget](compaction.md#budget),
+[compaction.md#output](compaction.md#output),
+[compaction.md#entry-points-compared](compaction.md#entry-points-compared) and
+[compaction.md#wiring-assumptions](compaction.md#wiring-assumptions).
 
 ### 4.2.1 `stack hook claude session-start-references`
 
-The second SessionStart command: after a compaction it emits, in its `additionalContext`, the active references
-(§4.1.1) of the session's kits under a budget of its own, so the first hook's restore keeps all of its 9,500 units.
-What the model sees is that text as Claude Code delivers it; the live check of P20 is where delivery is observed.
-The order of the two hooks' outputs is not specified, so each block names its kit and path; skip, omitted and
-unreadable markers name the path, declaration or line they stand for; and the two `.kits` markers report a failure
-to read the list.
-
-1. **Inputs.** Stdin: SessionStart payload. Config as §4.2 (a broken file falls back to the defaults). Only `compact`
-   with a valid `session_id` and a known home does anything; every other source prints nothing (the settings
-   matcher also limits it to `compact`). It never writes `CLAUDE_ENV_FILE`.
-2. **Kits.** It reads `<id>.kits` under the lock with a 1 s timeout (§4.2 step 2), on its own: a `kit close` between
-   the two hooks' reads can make their lists differ. It takes the restorable kits in `.kits` order. A kit dir that
-   vanished after the list read is skipped silently; any other failure to open it renders `[unreadable: <kit dir>]`.
-   A kit root that cannot be resolved prints nothing.
-3. **Pieces**, per kit in `.kits` order and per line in declaration order: the declaration's `[unreadable: …]`
-   marker, or for each line its skip marker or the block
-   `<active-reference kit="<slug>" path="<resolved path>">`, LF, body, LF, `</active-reference>`. Attribute order is
-   `kit`, then `path`; both are Go-quoted (a slug needs no escaping). Pieces are separated by blank lines and the
-   text ends with LF.
-4. **Budget: 9,500 UTF-16 units** for the whole text, counted as in §4.2 step 5. First, every minimal form is
-   reserved in piece order, each only when it fits: the markers whole, and for each block its
-   `[active reference omitted: context limit: <path>]`. A marker that does not fit takes nothing, and a later,
-   shorter one can still fit. Then bodies are placed in the same order with no per-file cap. Each active reference ends in
-   one of four cases: *whole*; *cut*, the longest prefix on a code-point boundary that fits, closed by
-   `[...cut N chars]` inside its tags (N the units removed); *omitted*, its reserved marker; *nothing*, when not even
-   that marker fit. So an active reference is emitted whole when it is declared, readable and fits what the earlier
-   pieces and the reserved markers leave; many unusable lines can turn an earlier readable one into its omitted
-   marker.
-   There is no fairness across kits: the first kit's first active reference can take the room of later kits' bodies, whose
-   markers stay reserved when they fit.
-5. **Output.** One JSON line as §4.2 step 6, only when some piece was placed. A session whose kits were read and
-   declare nothing (absent or blank files) prints nothing.
-
-| Case | stdout | stderr (only with `STACK_DEBUG=1`) |
-|---|---|---|
-| undecodable payload, panic | nothing | the error |
-| broken `config.toml` | as with the defaults | the config error |
-| not `compact`, invalid id, no home, no kit, every declaration absent or blank | nothing | nothing |
-| kit root unresolvable | nothing | the kit root error |
-| `.kits` lock not taken within 1 s | `[active references omitted: .kits locked]` | nothing |
-| `.kits` unreadable | `[active references omitted: .kits unreadable]` | the read error |
-| kit dir vanished / other open failure | nothing / `[unreadable: <kit dir>]` | nothing |
-| declaration unreadable | `[unreadable: <kit dir>/active-references.txt]` | nothing |
-| a line unusable, a file over the budget | the §4.1.1 skip marker, the cut or omitted forms of step 4, each when it fits | nothing |
-
-The `.kits locked` marker is printed although the session's kits may declare nothing: without the list the hook
-cannot tell, and printing nothing would hide a loss when declarations exist. Exit 0 always; markers are part of the
-output, never dropped as an error. No process is launched; file-system calls cannot be cancelled and rest on the
-premise of `docs/design/core-stages.md` §4.3.
-
-Settings wiring (dotfiles): a `SessionStart` group of its own with `"matcher": "compact"`, exec form
-`stack hook claude session-start-references`, `timeout: 10`, failure-continue. Without the group, declarations do
-nothing at compaction. A `stack` too old to know the command exits 2 with usage on stderr, which Claude Code treats
-as a failed hook.
-
-Accepted limits. A cut body ends with `[...cut N chars]` inside its tags, so a file whose own text ends with such a
-line is indistinguishable from a cut one; a block whose body ends with such a line is to be treated as cut. Both
-hooks take the `.kits` lock, each with its own 1 s wait, so each keeps its compatibility only as a command run on its
-own: a `session-start-references` hook stalled while holding the lock can make the first hook print
-`[kits omitted: .kits locked]`, as a concurrent `kit open` can today.
-
-Rejected channels:
-- the first hook's budget: active references would come after state, items and handover and be cut on large kits,
-  or cut `state.md` if placed first;
-- an `entry` extension: a 4,500-unit cap per result, no reservation, after the whole restore in the same budget;
-- a PreToolUse gate: it delivers no content and blocks ordinary calls on a reversible condition;
-- a flag on `session-start`: an old binary ignores it and reruns the restore and export in parallel.
+Moved to [compaction.md#active-references](compaction.md#active-references).
 
 ### 4.3 `stack hook claude pre-tool-use`
 
@@ -522,7 +228,7 @@ Call stdin is the bound heredoc/here-string or literal `< F`; a pipe is dynamic 
 publishing (the commit-pr skill's order), not by this hook.
 
 Settings wiring (dotfiles): matcher `Bash|PowerShell|Read|NotebookRead|Grep|Glob|mcp__pencil__execute`,
-exec form, `timeout: 5`, failure-continue as in §4.2.
+exec form, `timeout: 5`, failure-continue as in [compaction.md](compaction.md#wiring-assumptions).
 
 ### 4.4 `stack pr merge <pr> <head-sha> [--merge|--squash|--rebase] [--delete-branch] [--subject S] [--body B] [--allow-no-checks] [--auto]`
 
@@ -767,10 +473,10 @@ those callers.
 | P5 | When `gh pr merge` is run without effective `--help` or `--disable-auto`, in any `-R` placement, the hook shall deny it and name `stack pr merge`. | §3 | deny; `gh pr merge --help` runs | live session |
 | P6 | Moved to [cli-config.md](cli-config.md#contract-checks) CFG-5. | | | |
 | P7 | If the config is invalid, then hooks shall apply the defaults (core part: [cli-config.md](cli-config.md#contract-checks) CFG-2). | constraint | secrets still denied | broken `config.toml`, Read-secret payload → deny JSON |
-| P8 | If one kit file, board or transcript cannot be read, then the hook shall omit only that part. | constraint | other blocks present | compact payload with unreadable `state.md` and a valid brief |
-| P9 | When any SessionStart event with a valid id fires (incl. `fork`) and `CLAUDE_ENV_FILE` is provided, the hook shall export `STACK_SESSION_ID`; it shall inject nothing except on compact. | §4 S1, T0 | `echo $STACK_SESSION_ID` equals the session id; no context on startup | live: new session, run the echo; inspect transcript |
-| P10 | When a session compacts, the hook shall restore the kits opened and not closed under that session id, whose dirs exist, within the budget (§4.2 step 5), when the kit root resolves and the `.kits` lock is acquired within 1 s (a missing `.kits` is an empty list; a lock not acquired or a `.kits` read error omits the kit part with a marker; a kit root that cannot be resolved omits it with none, §4.2 step 2). | §3, §4 | kit block present after `/compact`; absent after `kit close`; absent in a fork | live: `kit open demo`, `/compact`; close, `/compact` again |
-| P11 | When a worker session compacts, the hook shall restore `opus-worker.md` whole and the original brief, verbatim when both fit in 9,500 chars and otherwise cut with a marker. | §4 worker detection | rules and brief visible after compact | live: first prompt starting with the marker; `/compact` |
+| P8 | Moved to [compaction.md](compaction.md#contract-checks) CMP-4. | | | |
+| P9 | Moved to [compaction.md](compaction.md#contract-checks) CMP-1. | | | |
+| P10 | Moved to [compaction.md](compaction.md#contract-checks) CMP-2. | | | |
+| P11 | Moved to [compaction.md](compaction.md#contract-checks) CMP-3. | | | |
 | P12 | When `check public` finds a local path (POSIX or Windows) or private term in a range or metadata, it shall exit 1 naming each hit. | §1, §3 | stderr lists hits; exit 1; clean → 0; bad range → 2 | real repo branch with a seeded commit; Windows CI via `stack.exe` |
 | P13 | When `pr merge` merges without `--auto`, it shall merge only the checked full head SHA, after every check of that SHA passed (or none exist and `--allow-no-checks` is given) and `.claude/merge-check` is absent or passed; with `--auto`, steps 1–8 shall check that SHA, the submission shall require it, and success shall require a verified merge of it; a merge of any other head (GitHub cannot pin the head it later merges while auto-merge is active) is reported as a failure (§4.4 step 10). | §3 | stdout `MERGED <H> …`; refusals exit 1 | scratch GitHub repo PR: stale SHA, failing check, no checks without the flag, refusing merge-check, then success; `--auto`: a dotfiles PR whose gate status is absent until auto-merge is enabled merges `H` |
 | P14 | When a direct `rm` with a recursive flag targets `/`, home, a drive root or an existing `.git` directory, the hook shall deny it. | §1 item 2 | deny reason | live: `rm -rf .git` in a scratch clone |
@@ -779,11 +485,11 @@ those callers.
 | P17 | Where Windows is the runtime, the Go CLI and hook stdin/stdout handling shall behave as on POSIX, incl. `C:\Users\<name>\` detection. | §1, AGENTS.md | `windows-latest` green | CI job + `stack.exe check public` on a seeded repo |
 | P18 | While `deny_pencil_generate` is not `false`, the hook shall deny a Pencil `execute` whose code calls a function or method named `generate*` (case-insensitive; not in strings, comments or regex literals). Unparsable `input` and each `edits[].replace` are judged by the best-effort token fallback; a call inserted by a replacement between string fragments of the unseen snippet is not covered. | owner decision | deny unless disabled | live Pencil MCP session |
 | P19 | Removed command: [cli-config.md](cli-config.md#contract-checks) CFG-7. | | | |
-| P20 | When a session whose restored kit declares an active reference is compacted, its rendered body shall be emitted whole in the second hook's `additionalContext`, when it fits what the earlier pieces and the reserved markers leave. | issue #143 | both bodies whole in the second `additionalContext`; the live check observes what Claude Code delivers; failure: absent, cut, or a path and preview | scratch `HOME`: `STACK_SESSION_ID=s stack kit open demo`, write the declaration, pipe `{"session_id":"s","source":"compact"}` to `stack hook claude session-start-references`, compare each body with the rendered file; live: `/compact` with the settings group, then read the transcript's hook context record |
-| P21 | The second output shall stay within 9,500 UTF-16 units, using `[...cut N chars]` and `[active reference omitted: context limit: <path>]`, each when it fits. | issue #143 | first active reference whole, second cut, total ≤ 9,500 | as P20 with two large files; count UTF-16 units |
-| P22 | `stack` Go code shall name no skill and no reference file name. | issue #143 | an arbitrary file name works the same | as P20 with an arbitrary file name |
-| P23 | If a declared line is missing, not absolute, not a regular file, over 1 MiB, unreadable or over the remaining budget, then both hooks shall exit 0, and the second shall go on with the later lines, each emitted when it fits. | issue #143 | skip markers when they fit, the valid body whole when it fits, exit 0, the first hook's output and env file, run on its own, unchanged (the parallel case: §4.2.1 accepted limits) | as P20, one line of each kind before a valid one, both hooks called; a FIFO on POSIX returns promptly; `cli.TestSessionStartHooksWithDeclaration` |
-| P24 | While no kit has a declaration, `kit open` and the first hook, each run on its own, shall emit byte-identical stdout, stderr, exit code and env-file effect, and the second hook nothing once the list and the kits were read. Run in parallel, the two hooks contend for the `.kits` lock (§4.2.1 accepted limits). | design | empty diffs | build the previous and the new binary, compare both hooks and `kit open` for real kits, with `[stages].entry = []` and with one deterministic `entry` extension; `session.TestCompactIgnoresDeclaration`, `cli.TestKitOpenIgnoresDeclaration` |
+| P20 | Moved to [compaction.md](compaction.md#contract-checks) CMP-7. | | | |
+| P21 | Moved to [compaction.md](compaction.md#contract-checks) CMP-13. | | | |
+| P22 | Moved to [compaction.md](compaction.md#contract-checks) CMP-7. | | | |
+| P23 | Moved to [compaction.md](compaction.md#contract-checks) CMP-11. | | | |
+| P24 | Moved to [compaction.md](compaction.md#contract-checks) CMP-18. | | | |
 
 ### 9.2 Plan layer
 
@@ -804,11 +510,11 @@ those callers.
 | C13 | `guard` shall deny `gh pr merge` unless help or `--disable-auto` is effective, and `gh api` merge forms. | `guard.TestRawMerge` | deny all `-R` placements, `GH_REPO=x gh pr merge`, `--disable-auto=false`, `--subject --help`, `-- --help`, `api -X PUT /repos/…/pulls/1/merge` and `repos/…/pulls/1/merge` (both forms), `gh pr merge 1` on a line before a later syntax error, graphql mutation via `-f query=`, `-F query=@q.graphql` and `--input` JSON, `enablePullRequestAutoMerge` in a mutation, `gh pr merge -h=false` and `--help=false`; allow `--help`, `-h`, `--disable-auto`, `--disable-auto=true`, `gh pr view`, a mutation whose unrelated fragment (not spread into it) selects `mergePullRequest`, a read query whose string literal or `#` comment mentions `mergePullRequest`, a mutation using `mergePullRequest:` only as an alias, an unparsable query; deny the field inside a named fragment or an inline fragment of a mutation, and under an alias (`m: mergePullRequest(…)`) |
 | C14 | `guard` shall deny recursive `rm` of `/`, home, a drive root or a `.git` directory, and nothing else. | `guard.TestRmRoot` | deny `rm -rf /`, `rm -fr ~`, `rm -r -- ~/`, `rm -rf -- /`, `rm -rf .git` (a directory), `cd / && rm -rf .` (resolution test only: GNU `rm` itself refuses `.`); Windows: `rm -Rf 'C:\'`, `rm -rf C:/`, `rm -rf /`, `rm -rf /c`, `rm -rf /c/`; allow `rm -rf '~'`, `rm -rf .git` where `.git` is a linked worktree's file, `cd /; rm -rf .` and `cd / \|\| rm -rf .` (cwd unknown), `rm -rf .git/hooks`, `rm -f .git`, `rm -rf ./build`, `echo rm -rf /` |
 | C15 | `guard` shall deny Pencil `Generate(` in executed code unless disabled. | `guard.TestPencil` | no config (default on) → deny; explicit `false` → allow; `Generate({…})` deny vs `Print("Generate()")`, a template literal whose text holds `Generate()`, vs `${Generate(…)}` inside a nested template → deny, `// Generate()` and `/* Generate() */` allow; `/"/; Generate()` (regex literal) deny; top-level `await Generate()` and `return Generate()` deny; `x.Generate()` and `generateImage()` deny; `regenerate()` allow; token fallback on an unparsable snippet: a real `Generate(a)` call → deny, and `x = /Generate(a)/` (regex after `=`) → allow, as separate assertions; `edits[].replace` judged by the token fallback: `Generate(x)` → deny, `"Generate(x)"` → allow, and the coverage limit `"); Generate(x); ("` → allow (documented gap); `Generate(` only in `description` → allow |
-| C16 | `kit open` shall record the slug once per session id and `kit close` shall remove it, with same-id updates serialised. | `kit.TestStore`, `kit.TestStoreProcesses`, `cli.TestKitOpenClose` | invalid slugs (`demo.`, `con.txt`, `..`) exit 2; separate processes opening `a` and `b` under one id → both listed; a writer against a contending reader and interleaved open/close keep the list consistent; lock held by another process past the timeout → exit 1 with reason, file unchanged; different ids independent; no `STACK_SESSION_ID` → context on stdout, warning on stderr, exit 0, no file |
-| C17 | The renderer shall select the handover by `[handover]` order and render unreadable parts as markers. | `kit.TestRender` | T3 beats herdr; `HERDR_ENV=0` → none, `=1` → herdr; out-of-kit symlink → marker; board `.cmd` on Windows → marker |
-| C18 | For every source, when `CLAUDE_ENV_FILE` is provided, session-start shall append the export line unless the file's last line naming `STACK_SESSION_ID` is already it; it shall print nothing except on compact. | `session.TestExport` | sources incl. `fork`; two events for one id leave one line; another id or an `unset` after the line → appended again; sourcing the file yields the id; stdout empty; `CLAUDE_ENV_FILE` unset → nothing written, exit 0, and a compact worker payload still restores the worker part |
-| C19 | When source is `compact`, session-start shall render the kits of that id only, and run no extension other than the `entry` stage, which runs as `docs/design/core-stages.md` §4.3 and C4 state. | `session.TestCompact`, `session.TestCompactEntry`, `session.TestCompactEntryMarkers` | resume→compact (same id) restores; fork→compact (new id) restores nothing; close then compact → absent; `.kits` lock held → kits omitted, worker part still restored; entry: invoked once with the restored kits, not invoked without a restored kit (`TestCompactEntry`); a fake `stack-<name>` on `PATH` with `[stages].entry` empty never invoked (`TestCompactEntryMarkers`) |
-| C20 | For a detected worker, compact shall restore body and brief within the 9,500-char budget in the stated priority. | `session.TestWorker`, `session.TestMultiKitReservation`, `session.TestReservedMarkers`, `session.TestBudgetUTF16` | each signal alone; string, block-array, tool_result-first and CRLF transcripts; rules whole and long brief verbatim with kits cut; a brief alone over 9,500 chars → rules whole, brief cut with marker, total incl. tags and markers ≤ 9,500; a rules body alone over 9,500 → rules cut with marker, then only the brief and kit omitted markers, total ≤ 9,500; broken transcript keeps kits; unreadable kit keeps brief; several kits (`NORTH.md` and `state.md`) → each file keeps its header and first 600 chars when they fit, else its omitted marker naming its path; `.kits locked` and brief markers survive a long brief or rules; budget counted in UTF-16 units |
+| C16 | Moved to [kits.md](kits.md#contract-checks) KIT-1. | | |
+| C17 | Moved to [kits.md](kits.md#contract-checks) KIT-2. | | |
+| C18 | Moved to [compaction.md](compaction.md#contract-checks) CMP-1. | | |
+| C19 | Moved to [compaction.md](compaction.md#contract-checks) CMP-2 (kits) and CMP-5 (entry). | | |
+| C20 | Moved to [compaction.md](compaction.md#contract-checks) CMP-3. | | |
 | C21 | Moved to [extensions.md](extensions.md#contract-checks) EXT-5. | | |
 | C22 | Moved to [extensions.md](extensions.md#contract-checks) EXT-6. | | |
 | C23 | If any pre-merge step fails, then `pr merge` shall not invoke `gh pr merge`. | `merge.TestRefusals` (argv log) | one fake scenario per step; checks query OID ≠ `H` refuses; confirmed-empty vs query-error distinguished |
@@ -817,18 +523,18 @@ those callers.
 | C26 | When `gh pr merge` exits non-zero, `pr merge` shall read back and report merged only for `MERGED` + `H` + merge OID; it shall refuse `--subject/--body` with a local path. | `merge.TestReadback`, `merge.TestMessageLocalPath` | exit 0 + stderr note vs exit 1; empty or non-SHA merge OID → exit 1 |
 | C27 | Removed command: [cli-config.md](cli-config.md#contract-checks) CFG-7. | | |
 | C28 | When `--auto` is given, `pr merge` shall send `--auto --match-head-commit <full H>` only after steps 1–8 pass (and no auto-merge request is active), report success only for a read-back of `MERGED` + `H` + full merge OID, and on every stop condition attempt to disable auto-merge and decide by a final read-back. | `merge.TestAuto` | fake gh, injected clock, no real sleeps; exact exit code, stdout and argv order for: existing request refused; immediate merge; delayed merge; non-zero gh then verified merge; non-zero gh then open → disable without polling; open on `H` with no request → stop; merged other head; moved head → disable; `CLOSED`; unreadable polls to the deadline; disable fails then `OPEN` + `null` → not merged, then active or unreadable request → unknown, then `MERGED` `H` → success; cancel → disable |
-| C29 | When `active-references.txt` lists readable files, the second hook shall emit one `active-reference` block per distinct resolved path that fits, in kit then declaration order, each body the rendered file. | `session.TestReferencesCompact` | full-text comparison; files with CRLF, no final LF, invalid UTF-8, frontmatter; two kits |
-| C30 | The declaration parser shall strip one leading U+FEFF, trim each line, skip blank lines, and mark an invalid-UTF-8 line without reading it. | `kit.TestReferenceLines` | BOM before an absolute first line, CRLF, a trailing space, blank lines, an invalid-UTF-8 line followed by a valid one; two leading BOMs leave the second in the line (not absolute); exact output |
-| C31 | The parser shall expand `~` forms under home and mark `not absolute` for relative lines, `~user`, `~` forms with an empty home and results that are not absolute (a relative home). | `kit.TestReferenceLines` | each case, all OSes |
-| C32 | On Windows the parser shall mark `C:x`, `\x`, `/` and `/c/..` as not absolute and map `/c/<p>` to `C:\<p>`. | `kit.TestReferenceLinesWindows` (Windows CI) | raw strings; a UNC path accepted. Git Bash argument conversion, UNC shares, named pipes and devices: Windows machine |
-| C33 | De-duplication shall drop a repeat of the exact resolved string only. | `session.TestReferencesDedupe`, `kit.TestReferencesSeen` | the same path in two kits (once); `<dir>/link/../g.md` and `<dir>/g.md` (both kept) |
-| C34 | If a declared path is missing, a directory, larger than 1 MiB by its stat, or fails to stat or open, then the hook shall emit the matching skip marker when it fits and continue with later lines. | `kit.TestReferenceSkips` | each case followed by a valid file whose body must appear; a stat error other than not-exist (a path below a regular file) on POSIX only; an open failure (mode 000) on non-root Unix only; a 1 MiB file accepted. Not tested: a read error after a successful open (no fixture produces one) |
-| C35 | If a declared path is a FIFO, then the hook shall mark it `not a regular file` without opening it. | `kit.TestReferenceFIFO` (Unix) | run in a child process killed at a 5 s deadline; marker and the next body |
-| C36 | When a declared path is a symlink to a regular file, the hook shall read the target. | `kit.TestReferenceSymlink` | skipped where symlinks cannot be created |
-| C37 | If `active-references.txt` is a directory, a dangling symlink, a symlink leaving the kit, or over 1 MiB when read, then the hook shall emit `[unreadable: <path>]` when it fits; if absent or blank, nothing for that kit. | `session.TestReferencesDeclarationFile` | one case each, exact output |
-| C38 | When the files exceed the budget, the hook shall place them in kit then declaration order, each whole, else cut with `[...cut N chars]`, else its reserved omitted marker, else nothing, with the total ≤ 9,500 UTF-16 units. | `session.TestReferencesBudget` | an ASCII cut with its exact kept length and N; a cut inside a surrogate pair (kept prefix and N hand-computed); a first file larger than the budget leaves a later readable file its omitted marker; a marker too long to fit followed by a short one that fits; skip markers leave a readable active reference only its omitted marker; totals in UTF-16 |
-| C39 | Each emitted block shall name its kit. | `session.TestReferencesCompact` | two kits, `kit="<slug>"` before `path` in every tag |
-| C40 | When the source is not `compact`, or the list and the kits were read and no restored kit has a non-empty declaration, the hook shall print nothing (a `.kits` failure prints its marker, C41); it shall never write `CLAUDE_ENV_FILE`. | `session.TestReferencesQuiet` | a real declaration present, every non-compact source; an env file whose content differs from the export line compared byte for byte, compact included |
-| C41 | If the `.kits` lock is not taken within the configured wait (1 s), the hook shall print `[active references omitted: .kits locked]`; if `.kits` cannot be read, `[active references omitted: .kits unreadable]`. | `cli.TestSessionStartReferencesKits` | lock held by a child process: marker, exit 0, stderr empty with and without `STACK_DEBUG=1`; `<id>.kits` a directory: marker, exit 0, stderr empty without debug and the diagnostic with it; no wall-clock assertion of the wait |
-| C42 | A kit whose dir vanished after the list read shall be skipped silently; another open failure shall show `[unreadable: <kit dir>]`. | `session.TestReferencesVanishedKit` | seam between the list read and `os.OpenRoot` |
-| C43 | `stack hook claude session-start-references` shall print a valid compact output through `cli.Run`, fall back to config defaults on a broken `config.toml`, and exit 0 with no stdout on an undecodable payload. | `cli.TestSessionStartReferences`, `cli.TestSessionStartReferencesKitRoot` | the exact JSON line; broken config → same line; `x` and other payloads → empty stdout, exit 0; a valid config with a non-default `[kit].root` → that root's kit emitted |
+| C29 | Moved to [compaction.md](compaction.md#contract-checks) CMP-7. | | |
+| C30 | Moved to [compaction.md](compaction.md#contract-checks) CMP-8. | | |
+| C31 | Moved to [compaction.md](compaction.md#contract-checks) CMP-8. | | |
+| C32 | Moved to [compaction.md](compaction.md#contract-checks) CMP-9. | | |
+| C33 | Moved to [compaction.md](compaction.md#contract-checks) CMP-10. | | |
+| C34 | Moved to [compaction.md](compaction.md#contract-checks) CMP-11. | | |
+| C35 | Moved to [compaction.md](compaction.md#contract-checks) CMP-11. | | |
+| C36 | Moved to [compaction.md](compaction.md#contract-checks) CMP-11. | | |
+| C37 | Moved to [compaction.md](compaction.md#contract-checks) CMP-12. | | |
+| C38 | Moved to [compaction.md](compaction.md#contract-checks) CMP-13. | | |
+| C39 | Moved to [compaction.md](compaction.md#contract-checks) CMP-7. | | |
+| C40 | Moved to [compaction.md](compaction.md#contract-checks) CMP-14. | | |
+| C41 | Moved to [compaction.md](compaction.md#contract-checks) CMP-15. | | |
+| C42 | Moved to [compaction.md](compaction.md#contract-checks) CMP-16. | | |
+| C43 | Moved to [compaction.md](compaction.md#contract-checks) CMP-17. | | |
